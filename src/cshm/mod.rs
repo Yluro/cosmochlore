@@ -5,7 +5,7 @@ pub mod linalg;
 pub mod automorphism;
 pub mod bounds;
 pub mod permutations;
-pub mod shape_lookup;
+pub mod lookup;
 #[cfg(test)]
 pub mod test_utils;
 #[cfg(test)]
@@ -19,7 +19,7 @@ use crate::xyz::Structure;
 use crate::{xyz, yaml};
 use nalgebra::Vector3;
 pub(crate) use permutations::find_best_permutation;
-use shape_lookup::{check_vertex_count, resolve_shapes};
+use lookup::{check_vertex_count, resolve_shapes};
 use types::CShMResult;
 
 pub fn calc_cshm(

@@ -1,4 +1,4 @@
-use crate::cshm::shape_lookup::ShapeLookupError;
+use crate::cshm::lookup::ShapeLookupError;
 use crate::csom::types::CsomError;
 use crate::gidx::GidxError;
 use crate::odis::OdisError;

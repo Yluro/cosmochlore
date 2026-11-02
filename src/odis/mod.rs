@@ -2,7 +2,7 @@ pub mod calc;
 
 use crate::cli::OdisArgs;
 use crate::cshm::calc_cshm;
-use crate::cshm::shape_lookup::resolve_shapes;
+use crate::cshm::lookup::resolve_shapes;
 use crate::cshm::types::CShMResult;
 use crate::csom::calc_csom;
 use crate::csom::types::{Centering, CsomResult, CsomSettings};
