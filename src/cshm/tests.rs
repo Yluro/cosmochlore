@@ -495,13 +495,13 @@ fn finds_correct_number_of_shapes() {
 #[test]
 fn matches_shape21_library() {
     let shapes = shape_by_vertex(12).unwrap();
-    let result = shapes_by_index(&shapes, &[12]).unwrap();
+    let result = shapes_by_index(shapes, &[12]).unwrap();
 
     assert_eq!(result[0].name, "Sphenomegacorona J88");
     assert_eq!(result[0].symbol, "JSPMC-12");
 
     let shapes = shape_by_vertex(6).unwrap();
-    let result = shapes_by_index(&shapes, &[0, 2]).unwrap();
+    let result = shapes_by_index(shapes, &[0, 2]).unwrap();
 
     assert_eq!(result[0].name, "Hexagon");
     assert_eq!(result[1].symbol, "OC-6");
