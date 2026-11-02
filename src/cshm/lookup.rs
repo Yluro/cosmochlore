@@ -1,17 +1,17 @@
 //! Resolves the reference shapes a `cshm` run compares against: the built-in ones by vertex
 //! count and index, plus the check every user-defined shape must pass.
 
-use crate::data::standard_shapes::{BuiltinShape, ReferenceShape, BUILTIN_SHAPES};
+use crate::data::standard_shapes::{BUILTIN_SHAPES, BuiltinShape, ReferenceShape};
 
-pub(crate) fn shape_by_vertex(no_vertices: u8) -> Result<&'static [BuiltinShape], ShapeLookupError> {
-
+pub(crate) fn shape_by_vertex(
+    no_vertices: u8,
+) -> Result<&'static [BuiltinShape], ShapeLookupError> {
     let (_, shapes) = BUILTIN_SHAPES
         .iter()
         .find(|(n, _)| *n == no_vertices)
         .ok_or(ShapeLookupError::NoShapesForVertexCount(no_vertices))?;
 
     Ok(shapes)
-
 }
 
 pub(crate) fn shapes_by_index(
