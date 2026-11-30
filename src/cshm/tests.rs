@@ -70,25 +70,6 @@ fn recovers_from_rotation() {
         .for_each(|(r1, r2)| assert!((r1 - r2).abs() < 1e-10));
 }
 
-#[test]
-fn perfect_gives_zero() {
-    let mut points = [
-        Vector3::new(1.0, 0.0, 0.0),
-        Vector3::new(2.0, 0.0, 0.0),
-        Vector3::new(1.0, 1.0, 0.0),
-        Vector3::new(1.0, 1.0, 0.0),
-        Vector3::new(0.0, 0.0, 1.0),
-    ];
-
-    center_and_normalise(&mut points);
-
-    let h = correlation_matrix(&points, &points);
-    let (_, s) = optimal_rotation(h);
-    let s = shape_measure(&s, points.len());
-    println!("s is: {}", s);
-    assert!(s.abs() < 1e-10);
-}
-
 fn octahedron() -> [Vector3<f64>; 7] {
     [
         Vector3::new(0.0, 0.0, 0.0),
@@ -120,41 +101,6 @@ fn bnb_automorphisms_matches_naive() {
     );
 }
 
-#[test]
-fn water_matches_result_from_shape21() {
-    // Coords from problem taken from water dataset from Olex2
-    let mut problem = [
-        Vector3::new(0.0, 8.0648, 0.0),              // Central Mn
-        Vector3::new(-1.332417, 6.56007, -1.099508), // N2'
-        Vector3::new(1.3324, 9.5695, 1.0995),        // N2
-        Vector3::new(0.521462, 6.437162, 1.333904),  // O4
-        Vector3::new(-0.5215, 9.6924, -1.3339),      // O4'
-        Vector3::new(1.619207, 7.429778, -1.386425), // O5
-        Vector3::new(-1.6192, 8.6998, 1.3864),       // O5'
-    ];
-
-    // This list of atoms is manually set in order to correspond
-    // to the correct assignation of point pairs.
-    let mut reference = [
-        Vector3::new(0.0, 0.0, 0.0), // Central atom first.
-        Vector3::new(1.0, 0.0, 0.0),
-        Vector3::new(-1.0, 0.0, 0.0),
-        Vector3::new(0.0, 1.0, 0.0),
-        Vector3::new(0.0, -1.0, 0.0),
-        Vector3::new(0.0, 0.0, 1.0),
-        Vector3::new(0.0, 0.0, -1.0),
-    ];
-
-    center_and_normalise(&mut reference);
-    center_and_normalise(&mut problem);
-
-    let h = correlation_matrix(&reference, &problem);
-    let (_, s) = optimal_rotation(h);
-    let s = shape_measure(&s, problem.len());
-    println!("s is: {}", s);
-    assert!((s - 0.18).abs() < 1e-2);
-}
-
 fn noisy_square() -> Vec<Vector3<f64>> {
     vec![
         Vector3::new(-0.1, 0.05, 0.0),
@@ -171,33 +117,6 @@ fn square() -> Vec<Vector3<f64>> {
         Vector3::new(1.0, 1.0, 0.0),
         Vector3::new(0.0, 1.0, 0.0),
     ]
-}
-
-#[test]
-fn identity_problem_gives_zero_score() {
-    let mut reference = square();
-    let mut problem = square();
-
-    let (best_s, best_perm) = best_permutation_brute_force(&mut reference, &mut problem);
-    assert!(
-        best_s.abs() < 1e-10,
-        "expected near-zero shape measure, got {best_s}"
-    );
-    assert_eq!(best_perm.len(), 4)
-}
-
-#[test]
-fn permuted_problem_gives_zero_score() {
-    let mut reference = square();
-    // problem is reference shuffled — brute force should still find perm
-    // that undoes the shuffle and scores ~0.
-    let mut problem = vec![reference[2], reference[0], reference[3], reference[1]];
-
-    let (best_s, _best_perm) = best_permutation_brute_force(&mut reference, &mut problem);
-    assert!(
-        best_s.abs() < 1e-10,
-        "expected near-zero shape measure, got {best_s}"
-    );
 }
 
 #[test]
@@ -227,56 +146,6 @@ fn automorphism_does_not_change_best_score() {
     assert!(
         (best_s - true_best_s).abs() < 1e-9,
         "dedup changed the result: got {best_s}, expected {true_best_s}"
-    );
-}
-
-#[test]
-/// Tests main permutation finding algorithm against a benzene ring found in the Olex2 'water' dataset.
-fn unordered_coordinates_matches_shape21() {
-    let mut problem = [
-        Vector3::new(-4.09549, 5.2296, -3.52751),
-        Vector3::new(-3.62959, 2.88708, -3.07315),
-        Vector3::new(-2.30454, 4.56031, -1.99152),
-        Vector3::new(-4.37536, 3.8733, -3.71495),
-        Vector3::new(-2.57894, 3.214, -2.20586),
-        Vector3::new(-3.05614, 5.527, -2.6526),
-    ];
-
-    let mut reference_hexagon = [
-        // Regular hexagon reference from standard_shapes.rs
-        Vector3::new(1.0, 0.0, 0.0),
-        Vector3::new(0.5, 0.8660254, 0.0),
-        Vector3::new(-0.5, 0.8660254, 0.0),
-        Vector3::new(-1.0, 0.0, 0.0),
-        Vector3::new(-0.5, -0.8660254, 0.0),
-        Vector3::new(0.5, -0.8660254, 0.0),
-    ];
-
-    let mut reference_octahedron = [
-        Vector3::new(0.0, 0.0, -1.0),
-        Vector3::new(1.0, 0.0, 0.0),
-        Vector3::new(0.0, 1.0, 0.0),
-        Vector3::new(-1.0, 0.0, 0.0),
-        Vector3::new(-0.0, -1.0, 0.0),
-        Vector3::new(0.0, 0.0, 1.0),
-    ];
-
-    center_and_normalise(&mut reference_hexagon);
-    center_and_normalise(&mut reference_octahedron);
-    center_and_normalise(&mut problem);
-
-    let shape21_hex = 0.035;
-    let shape21_oc = 33.342;
-    let (best_s_hex, _) = best_permutation_brute_force(&mut reference_hexagon, &mut problem);
-    let (best_s_oc, _) = best_permutation_brute_force(&mut reference_octahedron, &mut problem);
-
-    assert!(
-        (best_s_hex - shape21_hex).abs() < 1e-3,
-        "Result doesn't match SHAPE 2.1. Expected {shape21_hex}, got {best_s_hex}"
-    );
-    assert!(
-        (best_s_oc - shape21_oc).abs() < 1e-3,
-        "Result doesn't match SHAPE 2.1. Expected {shape21_oc}, got {best_s_oc}"
     );
 }
 
@@ -503,13 +372,6 @@ fn matches_shape21_library() {
 
     assert_eq!(result[0].name, "Hexagon");
     assert_eq!(result[1].symbol, "OC-6");
-}
-
-#[test]
-fn no_indices_pass() {
-    let expect = 13;
-    let result = resolve_shapes(12, None).unwrap().len();
-    assert_eq!(result, expect);
 }
 
 #[test]

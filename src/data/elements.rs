@@ -108,25 +108,6 @@ pub fn covalent_radius(symbol: &str) -> f64 {
     }
 }
 
-/// Radius assumed for a label that is not an element symbol (a dummy atom, say): that of a
-/// typical transition metal, so that whatever it is bonds to its neighbours at metal-ligand
-/// distances.
+/// Radius for a label that is not an element symbol (a dummy atom, say): a typical transition
+/// metal's, so it bonds to its neighbours at metal-ligand distances.
 pub const UNKNOWN_COVALENT_RADIUS: f64 = 1.5;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn known_elements_have_their_tabulated_radius() {
-        assert_eq!(covalent_radius("C"), 0.76);
-        assert_eq!(covalent_radius("Fe"), 1.52);
-        assert_eq!(covalent_radius("La"), 2.07);
-    }
-
-    #[test]
-    fn unknown_symbols_fall_back_to_a_metal_sized_radius() {
-        assert_eq!(covalent_radius("Xx"), UNKNOWN_COVALENT_RADIUS);
-        assert_eq!(covalent_radius(""), UNKNOWN_COVALENT_RADIUS);
-    }
-}

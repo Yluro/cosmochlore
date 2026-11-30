@@ -62,6 +62,10 @@ cargo fmt --check
   its flags and output files as it can. A second input only when one run can't cover it: `gidx`
   runs one file per coordination number, and `cshm` adds an `-n` run on a structure without a
   centre. Don't add a second golden test for a module; extend the one it has.
+- Unit tests cover what the golden can't: values checked against an external reference
+  (SHAPE 2.1, OctaDist, published tables), ideal-shape anchors, error paths and search
+  invariants. Don't add a unit test that re-checks a number the golden already prints, or one
+  that only repeats another test's assertion on a different input.
 - `cshm` keeps the centre pinned in the permutation search (SHIPPED.md A9).
 - Tests must be path-portable and must not assert on wall-clock time. Count search nodes instead.
 - Don't add a dependency without giving the reason in the PR.
