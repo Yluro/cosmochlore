@@ -3,7 +3,7 @@ use itertools::Itertools;
 use nalgebra::{Matrix3, Vector3};
 use std::time::Instant;
 
-use crate::cshm::{automorphism::*, linalg::*, permutations::*, lookup::*, test_utils::*};
+use crate::cshm::{automorphism::*, linalg::*, lookup::*, permutations::*, test_utils::*};
 use crate::data::standard_shapes::*;
 use crate::geometry::center_and_normalise;
 

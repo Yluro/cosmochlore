@@ -4,8 +4,8 @@ pub mod linalg;
 #[cfg(test)]
 pub mod automorphism;
 pub mod bounds;
-pub mod permutations;
 pub mod lookup;
+pub mod permutations;
 #[cfg(test)]
 pub mod test_utils;
 #[cfg(test)]
@@ -17,9 +17,9 @@ use crate::data::standard_shapes::ReferenceShape;
 use crate::error::Error;
 use crate::xyz::Structure;
 use crate::{xyz, yaml};
+use lookup::{check_vertex_count, resolve_shapes};
 use nalgebra::Vector3;
 pub(crate) use permutations::find_best_permutation;
-use lookup::{check_vertex_count, resolve_shapes};
 use types::CShMResult;
 
 pub fn calc_cshm(
