@@ -450,7 +450,7 @@ fn search_best_axis_rejects_unknown_point_group() {
     assert!(matches!(result, Err(CsomError::WrongSpaceGroup { .. })));
 }
 
-/// The pyridine ring of `tests/Co110_pyridine.xyz` (six atoms, no centre), as `csom --nc`
+/// A pyridine ring from a Co complex (six atoms, no centre), as `csom --nc`
 /// prepares it. Its normal is tilted 68 degrees from `z`.
 fn pyridine_ring_structure() -> CsomStructure {
     let mut points = vec![

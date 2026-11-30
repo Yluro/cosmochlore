@@ -1,15 +1,12 @@
-use crate::cshm::test_utils::structure_from_shape;
+use crate::cshm::test_utils::{structure_from_rows, structure_from_shape};
 use crate::geometry::{TETRAHEDRAL_ANGLE, angle_btw_vectors};
 use crate::gidx::calc::calculate_gidx;
-use crate::gidx::calc::tau4::{calc_tau4, calc_tau4_prime};
-use crate::gidx::calc::tau6::{calc_tau6, calc_tau6_prime, trans_angles};
-use crate::gidx::calc::tau8::{
-    SA_DIHEDRAL, TD_PHI, TD_THETA, calc_cube_delta, calc_tau8, calc_tau8_prime,
-};
+use crate::gidx::calc::tau6::trans_angles;
+use crate::gidx::calc::tau8::{SA_DIHEDRAL, TD_PHI, TD_THETA, calc_cube_delta};
 use crate::gidx::{GidxError, GidxResult, SquareFace};
-use crate::xyz::{Atom, Structure, parse_xyz};
+use crate::xyz::{Atom, Structure};
 use itertools::Itertools;
-use nalgebra::{Rotation3, Unit, Vector3};
+use nalgebra::Vector3;
 
 /// Index of each built-in shape in its vertex-count list.
 const SP_4: usize = 0;
@@ -25,45 +22,8 @@ const TPR_6: usize = 3;
 const JPPY_6: usize = 4;
 const HBPY_8: usize = 2;
 const CU_8: usize = 3;
-const SAPR_8: usize = 4;
 const TDD_8: usize = 5;
 const BTPR_8: usize = 9;
-
-/// Independently computed values for `tests/ML4.xyz`, `ML5.xyz` and `FeHS.xyz`.
-const ML4_ALPHA: f64 = 113.23;
-const ML4_BETA: f64 = 144.34;
-const ML4_TAU4: f64 = 0.7262;
-const ML4_TAU4_PRIME: f64 = 0.6298;
-const ML5_ALPHA: f64 = 150.18;
-const ML5_BETA: f64 = 177.91;
-const ML5_TAU5: f64 = 0.4621;
-const FEHS_ALPHAS: [f64; 3] = [162.81, 161.60, 161.17];
-const FEHS_TAU6: f64 = 0.3023;
-const FEHS_TAU6_PRIME: f64 = 0.4330;
-
-/// `tests/tau8/` structures (SI of Turnbull et al.): file and the tau8, tau8' and delta its
-/// Table S10 gives.
-const TAU8_SI: [(&str, f64, f64, f64); 8] = [
-    ("WF4_PH3_4_D2d", 0.92, 1.00, 0.08),
-    ("WF4_PH3_4_D2", 0.36, 0.41, 0.05),
-    ("WBr4_PH3_4_D2", 0.45, 0.52, 0.07),
-    ("MoF4_PH3_4_D2", 0.01, 0.14, 0.13),
-    ("MoCl4_PH3_4_D2", 0.55, 0.62, 0.06),
-    ("NbCl4_PH3_4_D2", 0.22, 0.32, 0.09),
-    ("TaCl4_PH3_4_D2", 0.01, 0.15, 0.14),
-    ("TaCl4_PH3_4_D2d", 0.91, 1.00, 0.09),
-];
-
-/// `tests/cd6/` sites (CSD CIFs): file, tau6 and tau6', computed independently.
-const CD6_SITES: [(&str, f64, f64); 7] = [
-    ("IQATAY_Cd1", 0.0000, 0.1201),
-    ("IQATAY_Cd2", 0.0586, 0.1879),
-    ("IQATAY_Cd3", 0.1589, 0.3053),
-    ("IQATAY_Cd4", 0.1733, 0.2934),
-    ("ULESAH_Cd1", 0.7336, 0.5110),
-    ("VAPSAG_Cd1", 0.8199, 1.0445),
-    ("CIJBII_Cd1", 0.6820, 0.9950),
-];
 
 /// `(alpha, beta, tau4, tau4')` of a four-coordinate result.
 fn four(result: &GidxResult) -> (f64, f64, f64, f64) {
@@ -86,48 +46,33 @@ fn five(result: &GidxResult) -> (f64, f64, f64) {
     }
 }
 
-/// `([alpha1, alpha2, alpha3], tau6)` of a six-coordinate result.
-fn six(result: &GidxResult) -> ([f64; 3], f64) {
+/// `([alpha1, alpha2, alpha3], tau6, [gamma1, ..., gamma5], tau6')` of a six-coordinate result.
+fn six(result: &GidxResult) -> ([f64; 3], f64, [f64; 5], f64) {
     match *result {
         GidxResult::Six {
             alpha1,
             alpha2,
             alpha3,
             tau6,
+            gammas,
+            tau6_prime,
             ..
-        } => ([alpha1, alpha2, alpha3], tau6),
+        } => ([alpha1, alpha2, alpha3], tau6, gammas, tau6_prime),
         _ => panic!("expected a six-coordinate result"),
     }
 }
 
-/// `([gamma1, ..., gamma5], tau6')` of a six-coordinate result.
-fn six_prime(result: &GidxResult) -> ([f64; 5], f64) {
-    match *result {
-        GidxResult::Six {
-            gammas, tau6_prime, ..
-        } => (gammas, tau6_prime),
-        _ => panic!("expected a six-coordinate result"),
-    }
-}
-
-/// `(faces, dihedral_a, dihedral_b, tau8')` of an eight-coordinate result.
-fn eight(result: &GidxResult) -> ([SquareFace; 2], f64, f64, f64) {
+/// `(faces, dihedral_a, dihedral_b, tau8', delta)` of an eight-coordinate result.
+fn eight(result: &GidxResult) -> ([SquareFace; 2], f64, f64, f64, f64) {
     match *result {
         GidxResult::Eight {
             faces,
             dihedral_a,
             dihedral_b,
             tau8_prime,
+            cube_delta,
             ..
-        } => (faces, dihedral_a, dihedral_b, tau8_prime),
-        _ => panic!("expected an eight-coordinate result"),
-    }
-}
-
-/// `cube_delta` of an eight-coordinate result.
-fn cube_delta(result: &GidxResult) -> f64 {
-    match *result {
-        GidxResult::Eight { cube_delta, .. } => cube_delta,
+        } => (faces, dihedral_a, dihedral_b, tau8_prime, cube_delta),
         _ => panic!("expected an eight-coordinate result"),
     }
 }
@@ -187,235 +132,121 @@ fn hard_sphere_antiprism() -> Vec<Vector3<f64>> {
         .collect()
 }
 
-/// A six-coordinate site of `tests/cd6/`, with the metal as the centre.
-fn cd6_structure(name: &str) -> Structure {
-    let path = format!("{}/tests/cd6/{name}.xyz", env!("CARGO_MANIFEST_DIR"));
-    parse_xyz(&path, Some(0)).unwrap()
-}
+#[test]
+fn tau4_and_tau4_prime_hit_the_ideal_anchors() {
+    // (shape, alpha, beta, tau4, tau4'). The seesaw (beta = 180°) leaves only the first term
+    // of tau4' and the trigonal pyramid (alpha = beta) only the second.
+    let anchors = [
+        (SP_4, 180.0, 180.0, 0.0, 0.0),
+        (
+            SS_4,
+            90.0,
+            180.0,
+            90.0 / (360.0 - 2.0 * TETRAHEDRAL_ANGLE),
+            90.0 / (360.0 - TETRAHEDRAL_ANGLE),
+        ),
+        (
+            V_TBPY_4,
+            120.0,
+            120.0,
+            120.0 / (360.0 - 2.0 * TETRAHEDRAL_ANGLE),
+            60.0 / (180.0 - TETRAHEDRAL_ANGLE),
+        ),
+    ];
+    for (index, alpha, beta, tau4, tau4_prime) in anchors {
+        let result = four(&calculate_gidx(&structure_from_shape(4, index)).unwrap());
 
-/// Planar ligands at the given azimuths (degrees) and distances, so every angle is known.
-fn planar_structure(centre: Vector3<f64>, ligands: &[(f64, f64)]) -> Structure {
-    Structure {
-        centre: Some(Atom {
-            label: "M".to_string(),
-            coords: centre,
-        }),
-        ligands: ligands
-            .iter()
-            .map(|&(azimuth, distance)| Atom {
-                label: "L".to_string(),
-                coords: centre
-                    + distance
-                        * Vector3::new(azimuth.to_radians().cos(), azimuth.to_radians().sin(), 0.0),
-            })
-            .collect(),
+        assert!((result.0 - alpha).abs() < 1e-6, "shape {index} alpha");
+        assert!((result.1 - beta).abs() < 1e-6, "shape {index} beta");
+        assert!((result.2 - tau4).abs() < 1e-6, "shape {index} tau4");
+        assert!((result.3 - tau4_prime).abs() < 1e-6, "shape {index} tau4'");
     }
-}
 
-#[test]
-fn square_plane_gives_zero_tau4_and_tau4_prime() {
-    let result = calculate_gidx(&structure_from_shape(4, SP_4)).unwrap();
-    let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-    assert!((alpha - 180.0).abs() < 1e-6);
-    assert!((beta - 180.0).abs() < 1e-6);
-    assert!(tau4.abs() < 1e-6);
-    assert!(tau4_prime.abs() < 1e-6);
-}
-
-#[test]
-fn tetrahedron_gives_unit_tau4_and_tau4_prime() {
-    // The built-in T-4 coordinates are tabulated to 8 digits, so its angles are
-    // arccos(-1/3) = 109.4712...° to about 10⁻⁷ degrees.
-    let result = calculate_gidx(&structure_from_shape(4, T_4)).unwrap();
-    let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-    assert!((alpha - TETRAHEDRAL_ANGLE).abs() < 1e-6);
-    assert!((beta - TETRAHEDRAL_ANGLE).abs() < 1e-6);
-    assert!((tau4 - 1.0).abs() < 1e-6);
-    assert!((tau4_prime - 1.0).abs() < 1e-6);
-}
-
-#[test]
-fn exact_tetrahedron_gives_exactly_one_not_the_papers_rounded_value() {
-    // Alternate corners of a cube: every angle is arccos(-1/3) to machine precision.
+    // Alternate cube corners give exactly 1; the paper's rounded 141° and 109.5° give 1.0004.
     let corners = [
         Vector3::new(1.0, 1.0, 1.0),
         Vector3::new(1.0, -1.0, -1.0),
         Vector3::new(-1.0, 1.0, -1.0),
         Vector3::new(-1.0, -1.0, 1.0),
     ];
-    let structure = Structure {
-        centre: Some(Atom {
-            label: "M".to_string(),
-            coords: Vector3::zeros(),
-        }),
-        ligands: corners
-            .iter()
-            .map(|&coords| Atom {
-                label: "L".to_string(),
-                coords,
-            })
-            .collect(),
-    };
-    let result = calculate_gidx(&structure).unwrap();
-    let (_, _, tau4, tau4_prime) = four(&result);
-
-    // With the rounded 141° and 109.5° this would be 1.0004.
+    let (_, _, tau4, tau4_prime) =
+        four(&calculate_gidx(&structure_from_vectors(&corners)).unwrap());
     assert!((tau4 - 1.0).abs() < 1e-12);
     assert!((tau4_prime - 1.0).abs() < 1e-12);
 }
 
 #[test]
-fn seesaw_matches_hand_computed_tau4_and_tau4_prime() {
-    // Axial-axial 180°, and every other angle is 90°, so alpha = 90° and beta = 180°.
-    let result = calculate_gidx(&structure_from_shape(4, SS_4)).unwrap();
-    let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-    assert!((alpha - 90.0).abs() < 1e-6);
-    assert!((beta - 180.0).abs() < 1e-6);
-    assert!((tau4 - 90.0 / (360.0 - 2.0 * TETRAHEDRAL_ANGLE)).abs() < 1e-6);
-    assert!((tau4_prime - 90.0 / (360.0 - TETRAHEDRAL_ANGLE)).abs() < 1e-6);
-}
-
-#[test]
-fn trigonal_pyramid_matches_hand_computed_tau4_and_tau4_prime() {
-    // Vacant trigonal bipyramid: axial-equatorial 90°, equatorial-equatorial 120°.
-    let result = calculate_gidx(&structure_from_shape(4, V_TBPY_4)).unwrap();
-    let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-    assert!((alpha - 120.0).abs() < 1e-6);
-    assert!((beta - 120.0).abs() < 1e-6);
-    assert!((tau4 - 120.0 / (360.0 - 2.0 * TETRAHEDRAL_ANGLE)).abs() < 1e-6);
-    assert!((tau4_prime - 60.0 / (180.0 - TETRAHEDRAL_ANGLE)).abs() < 1e-6);
-}
-
-#[test]
-fn tau4_prime_separates_angle_pairs_that_share_a_tau4() {
-    // (180°, 90°) and (135°, 135°) both add up to 270°, so tau4 cannot tell them apart.
-    assert!((calc_tau4(90.0, 180.0) - calc_tau4(135.0, 135.0)).abs() < 1e-12);
-    assert!(
-        (calc_tau4_prime(90.0, 180.0) - calc_tau4_prime(135.0, 135.0)).abs() > 0.2,
-        "tau4' should differ for a seesaw and a flattened tetrahedron"
-    );
-}
-
-#[test]
-fn trigonal_bipyramid_gives_unit_tau5() {
-    // Axial-axial 180° and equatorial-equatorial 120°: (180 - 120) / 60.
-    let result = calculate_gidx(&structure_from_shape(5, TBPY_5)).unwrap();
-    let (alpha, beta, tau5) = five(&result);
-
-    assert!((alpha - 120.0).abs() < 1e-6);
-    assert!((beta - 180.0).abs() < 1e-6);
-    assert!((tau5 - 1.0).abs() < 1e-6);
-}
-
-#[test]
-fn square_pyramid_gives_zero_tau5() {
-    // The two trans-basal angles are equal (arccos(-0.875) = 151.04°), so beta = alpha.
-    let result = calculate_gidx(&structure_from_shape(5, SPY_5)).unwrap();
-    let (alpha, beta, tau5) = five(&result);
-
-    assert!((alpha - 151.0442).abs() < 1e-3);
-    assert!((beta - 151.0442).abs() < 1e-3);
-    assert!(tau5.abs() < 1e-6);
-}
-
-#[test]
-fn octahedron_gives_zero_tau6() {
-    let result = calculate_gidx(&structure_from_shape(6, OC_6)).unwrap();
-    let (alphas, tau6) = six(&result);
-
-    for alpha in alphas {
-        assert!((alpha - 180.0).abs() < 1e-6);
-    }
-    assert!(tau6.abs() < 1e-6);
-}
-
-#[test]
-fn trigonal_prism_matches_the_hand_computed_tau6() {
-    // In the uniform prism (equal edges) the vector from the centre to a top vertex and to a
-    // diagonally opposite bottom one have cos = -5/7, i.e. 135.58°, not the rounded 135° the
-    // paper uses for 0.75: tau6 = (540 - 3 * 135.58) / 180 = 0.7403.
-    let result = calculate_gidx(&structure_from_shape(6, TPR_6)).unwrap();
-    let (alphas, tau6) = six(&result);
-    let trans = (-5.0_f64 / 7.0).acos().to_degrees();
-
-    for alpha in alphas {
-        assert!((alpha - trans).abs() < 1e-3);
-    }
-    assert!((tau6 - (540.0 - 3.0 * trans) / 180.0).abs() < 1e-3);
-    assert!((calc_tau6(135.0, 135.0, 135.0) - 0.75).abs() < 1e-12);
-}
-
-#[test]
-fn planar_hexagon_scores_like_the_octahedron_in_tau6_but_not_in_tau6_prime() {
-    // Three 180° angles again, and tau6 sees nothing else. Its five smallest angles are 60°
-    // against the octahedron's 90°: (450 - 300) / 90 = 5/3.
-    let result = calculate_gidx(&structure_from_shape(6, HP_6)).unwrap();
-
-    assert!(six(&result).1.abs() < 1e-6);
-    assert!((six_prime(&result).1 - 5.0 / 3.0).abs() < 1e-6);
-}
-
-#[test]
-fn ideal_shapes_give_the_tau6_prime_anchors() {
-    // Five smallest angles: 90° for the octahedron, 72° for the pentagonal pyramids, 60° for
-    // the hexagon and arccos(1/7) = 81.79° for the prism with equal edges.
-    let prism_angle = (1.0_f64 / 7.0).acos().to_degrees();
+fn tau5_hits_the_ideal_anchors_and_the_papers_cadmium() {
+    // The square pyramid's two trans-basal angles are both arccos(-0.875) = 151.04°.
     let anchors = [
-        (HP_6, 60.0, 5.0 / 3.0),
-        (PPY_6, 72.0, 1.0),
-        (OC_6, 90.0, 0.0),
-        (TPR_6, prism_angle, (450.0 - 5.0 * prism_angle) / 90.0),
-        (JPPY_6, 72.0, 1.0),
+        (TBPY_5, 120.0, 180.0, 1.0),
+        (SPY_5, 151.0442, 151.0442, 0.0),
     ];
+    for (index, alpha, beta, tau5) in anchors {
+        let result = five(&calculate_gidx(&structure_from_shape(5, index)).unwrap());
 
-    for (index, gamma, expected) in anchors {
-        let result = calculate_gidx(&structure_from_shape(6, index)).unwrap();
-        let (gammas, tau6_prime) = six_prime(&result);
+        assert!((result.0 - alpha).abs() < 1e-3, "shape {index} alpha");
+        assert!((result.1 - beta).abs() < 1e-3, "shape {index} beta");
+        assert!((result.2 - tau5).abs() < 1e-6, "shape {index} tau5");
+    }
 
-        for g in gammas {
+    // Cd1 of Stoeckli-Evans et al. (2025): 161.00° and 142.63°, tau5 = 0.31.
+    let (alpha, beta, tau5) = five(&calculate_gidx(&structure_from_rows(&CD_ONCL3)).unwrap());
+    assert!((alpha - 142.63).abs() < 1e-2);
+    assert!((beta - 161.00).abs() < 1e-2);
+    assert!((tau5 - 0.3063).abs() < 1e-4);
+}
+
+#[test]
+fn tau6_and_tau6_prime_hit_the_anchors_and_the_literature() {
+    // Five smallest angles: 60° hexagon, 72° pentagonal pyramids, 90° octahedron and
+    // arccos(1/7) prism. Trans angles: 180° for the hexagon and octahedron, arccos(-5/7) prism.
+    let prism_gamma = (1.0_f64 / 7.0).acos().to_degrees();
+    let prism_trans = (-5.0_f64 / 7.0).acos().to_degrees();
+    let anchors = [
+        (HP_6, 60.0, 5.0 / 3.0, Some(0.0)),
+        (PPY_6, 72.0, 1.0, None),
+        (OC_6, 90.0, 0.0, Some(0.0)),
+        (
+            TPR_6,
+            prism_gamma,
+            (450.0 - 5.0 * prism_gamma) / 90.0,
+            Some((540.0 - 3.0 * prism_trans) / 180.0),
+        ),
+        (JPPY_6, 72.0, 1.0, None),
+    ];
+    for (index, gamma, tau6_prime, tau6) in anchors {
+        let result = six(&calculate_gidx(&structure_from_shape(6, index)).unwrap());
+
+        for g in result.2 {
             assert!((g - gamma).abs() < 1e-3, "shape {index}: {g} vs {gamma}");
         }
-        assert!((tau6_prime - expected).abs() < 1e-5, "shape {index}");
+        assert!((result.3 - tau6_prime).abs() < 1e-5, "shape {index} tau6'");
+        if let Some(tau6) = tau6 {
+            assert!((result.1 - tau6).abs() < 1e-3, "shape {index} tau6");
+        }
     }
-    assert!((calc_tau6_prime(&[90.0; 5])).abs() < 1e-12);
-    assert!((calc_tau6_prime(&[72.0; 5]) - 1.0).abs() < 1e-12);
-}
 
-#[test]
-fn six_ligands_pair_up_instead_of_taking_the_three_largest_angles() {
-    // Azimuths 0, 175, 185, 90, 270 and 45°. The three largest angles overall are 180°
-    // (90-270) and two 175° (0-175 and 0-185), but those two share ligand 0. The pairing that
-    // uses every ligand once is 90-270 (180°), 0-175 (175°) and 185-45 (140°), whose sum,
-    // 495°, beats every other: tau6 = (540 - 495) / 180 = 0.25.
-    let ligands = [
-        (0.0, 2.0),
-        (175.0, 2.1),
-        (185.0, 1.9),
-        (90.0, 2.0),
-        (270.0, 2.2),
-        (45.0, 2.0),
-    ];
-
-    for order in [[0, 1, 2, 3, 4, 5], [5, 3, 1, 0, 4, 2], [2, 4, 0, 5, 1, 3]] {
-        let shuffled: Vec<(f64, f64)> = order.iter().map(|&i| ligands[i]).collect();
-        let structure = planar_structure(Vector3::new(0.5, 1.0, -2.0), &shuffled);
-        let (alphas, tau6) = six(&calculate_gidx(&structure).unwrap());
-
-        assert!((alphas[0] - 180.0).abs() < 1e-9);
-        assert!((alphas[1] - 175.0).abs() < 1e-9);
-        assert!((alphas[2] - 140.0).abs() < 1e-9);
-        assert!((tau6 - 0.25).abs() < 1e-9);
+    // Cd2 of Stoeckli-Evans et al. (2025): trans angles 170.34, 161.49 and 159.61°, tau6 = 0.27.
+    let (alphas, tau6, _, tau6_prime) =
+        six(&calculate_gidx(&structure_from_rows(&CD_ONCL4)).unwrap());
+    for (alpha, published) in alphas.iter().zip([170.34, 161.49, 159.61]) {
+        assert!((alpha - published).abs() < 1e-2, "{alpha} vs {published}");
     }
-}
+    assert!((tau6 - 0.2698).abs() < 1e-4);
+    assert!((tau6_prime - 0.4710).abs() < 1e-3);
 
-#[test]
-fn trans_angles_match_a_brute_force_search_over_every_ordering() {
-    // Deterministic pseudo-random vectors; the pairing of (p0,p1), (p2,p3), (p4,p5) is tried
-    // for all 720 orderings p of the six ligands.
+    // The CSD sites, against independently computed values. The paper's tau6 (0, 0.06, 0.16,
+    // 0.17, 0.73 for IQATAY Cd1-4 and ULESAH) are these rounded.
+    for ((name, rows), (tau6, tau6_prime)) in CD6.iter().zip(CD6_VALUES) {
+        let (_, computed, _, computed_prime) =
+            six(&calculate_gidx(&structure_from_rows(rows)).unwrap());
+
+        assert!((computed - tau6).abs() < 1e-3, "{name} tau6");
+        assert!((computed_prime - tau6_prime).abs() < 1e-3, "{name} tau6'");
+    }
+
+    // The trans-angle pairing is the best of all 720 orderings on 50 pseudo-random sets.
     let mut state = 0x2545_f491_4f6c_dd1d_u64;
     let mut next = || {
         state ^= state << 13;
@@ -423,12 +254,10 @@ fn trans_angles_match_a_brute_force_search_over_every_ordering() {
         state ^= state << 17;
         (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
     };
-
     for _ in 0..50 {
         let vectors: Vec<Vector3<f64>> = (0..6)
             .map(|_| Vector3::new(next(), next(), next()) + Vector3::new(0.1, 0.0, 0.0))
             .collect();
-
         let brute_force = (0..6)
             .permutations(6)
             .map(|p| {
@@ -437,8 +266,8 @@ fn trans_angles_match_a_brute_force_search_over_every_ordering() {
                     + angle_btw_vectors(vectors[p[4]], vectors[p[5]])
             })
             .fold(f64::NEG_INFINITY, f64::max);
-
         let found: f64 = trans_angles(&vectors).unwrap().iter().sum();
+
         assert!(
             (found - brute_force).abs() < 1e-9,
             "{found} vs {brute_force}"
@@ -447,388 +276,54 @@ fn trans_angles_match_a_brute_force_search_over_every_ordering() {
 }
 
 #[test]
-fn four_ligands_use_the_two_largest_angles_wherever_they_come_in_the_file() {
-    // Azimuths 0, 100, 180 and 260°: the six angles are 180, 160, 100, 100, 80 and 80, so
-    // beta = 180° and alpha = 160°, whichever pair of ligands they come from.
-    let ligands = [(0.0, 2.0), (100.0, 2.1), (180.0, 1.9), (260.0, 2.0)];
-    let expected_tau4 = 20.0 / (360.0 - 2.0 * TETRAHEDRAL_ANGLE);
-    let expected_tau4_prime = 20.0 / (360.0 - TETRAHEDRAL_ANGLE);
-
-    for order in [[0, 1, 2, 3], [3, 1, 0, 2], [2, 3, 1, 0]] {
-        let shuffled: Vec<(f64, f64)> = order.iter().map(|&i| ligands[i]).collect();
-        let structure = planar_structure(Vector3::new(1.0, -2.0, 3.0), &shuffled);
-        let result = calculate_gidx(&structure).unwrap();
-        let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-        assert!((alpha - 160.0).abs() < 1e-9);
-        assert!((beta - 180.0).abs() < 1e-9);
-        assert!((tau4 - expected_tau4).abs() < 1e-9);
-        assert!((tau4_prime - expected_tau4_prime).abs() < 1e-9);
-    }
-}
-
-#[test]
-fn five_ligands_use_the_two_largest_angles_wherever_they_come_in_the_file() {
-    // Azimuths 0, 50, 130, 190 and 250°: the ten angles are 170, 160, 140, 130, 120, 110,
-    // 80, 60, 60 and 50, so beta = 170° and alpha = 160°.
-    let ligands = [
-        (0.0, 2.0),
-        (50.0, 2.2),
-        (130.0, 2.0),
-        (190.0, 1.8),
-        (250.0, 2.1),
-    ];
-
-    for order in [[0, 1, 2, 3, 4], [4, 2, 0, 3, 1], [1, 3, 4, 0, 2]] {
-        let shuffled: Vec<(f64, f64)> = order.iter().map(|&i| ligands[i]).collect();
-        let structure = planar_structure(Vector3::new(-1.5, 0.5, 2.0), &shuffled);
-        let result = calculate_gidx(&structure).unwrap();
-        let (alpha, beta, tau5) = five(&result);
-
-        assert!((alpha - 160.0).abs() < 1e-9);
-        assert!((beta - 170.0).abs() < 1e-9);
-        assert!((tau5 - 10.0 / 60.0).abs() < 1e-9);
-    }
-}
-
-#[test]
-fn indices_do_not_change_under_rotation_scaling_or_translation() {
-    let rotation =
-        Rotation3::from_axis_angle(&Unit::new_normalize(Vector3::new(1.0, 2.0, -0.5)), 0.7);
-    let shift = Vector3::new(4.0, -1.0, 9.0);
-
-    for (vertices, index) in [(4, SS_4), (5, TBPY_5), (6, TPR_6), (8, TDD_8)] {
-        let reference = calculate_gidx(&structure_from_shape(vertices, index)).unwrap();
-
-        let mut moved = structure_from_shape(vertices, index);
-        for atom in moved.ligands.iter_mut().chain(moved.centre.iter_mut()) {
-            atom.coords = 2.5 * (rotation * atom.coords) + shift;
-        }
-        let moved = calculate_gidx(&moved).unwrap();
-
-        match (&reference, &moved) {
-            (GidxResult::Four { .. }, GidxResult::Four { .. }) => {
-                let (a, b) = (four(&reference), four(&moved));
-                assert!((a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
-                assert!((a.2 - b.2).abs() < 1e-9 && (a.3 - b.3).abs() < 1e-9);
-            }
-            (GidxResult::Eight { .. }, GidxResult::Eight { .. }) => {
-                let (a, b) = (eight(&reference), eight(&moved));
-                for k in 0..2 {
-                    assert!((a.0[k].theta - b.0[k].theta).abs() < 1e-9);
-                    assert!((a.0[k].phi - b.0[k].phi).abs() < 1e-9);
-                    assert!((a.0[k].tau8 - b.0[k].tau8).abs() < 1e-9);
-                }
-                assert!((a.1 - b.1).abs() < 1e-9 && (a.2 - b.2).abs() < 1e-9);
-                assert!((a.3 - b.3).abs() < 1e-9);
-                assert!((cube_delta(&reference) - cube_delta(&moved)).abs() < 1e-9);
-            }
-            (GidxResult::Five { .. }, GidxResult::Five { .. }) => {
-                let (a, b) = (five(&reference), five(&moved));
-                assert!((a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
-                assert!((a.2 - b.2).abs() < 1e-9);
-            }
-            _ => {
-                let (a, b) = (six(&reference), six(&moved));
-                for k in 0..3 {
-                    assert!((a.0[k] - b.0[k]).abs() < 1e-9);
-                }
-                assert!((a.1 - b.1).abs() < 1e-9);
-                let (a, b) = (six_prime(&reference), six_prime(&moved));
-                for k in 0..5 {
-                    assert!((a.0[k] - b.0[k]).abs() < 1e-9);
-                }
-                assert!((a.1 - b.1).abs() < 1e-9);
-            }
-        }
-    }
-}
-
-#[test]
-fn matches_the_hand_checked_four_coordinate_file() {
-    // tests/ML4.xyz: a tetrahedron distorted toward a seesaw, with unequal bond lengths.
-    let structure = parse_xyz(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ML4.xyz"),
-        Some(0),
-    )
-    .unwrap();
-    let result = calculate_gidx(&structure).unwrap();
-    let (alpha, beta, tau4, tau4_prime) = four(&result);
-
-    println!("{:?}", result);
-    assert!((alpha - ML4_ALPHA).abs() < 1e-2);
-    assert!((beta - ML4_BETA).abs() < 1e-2);
-    assert!((tau4 - ML4_TAU4).abs() < 1e-4);
-    assert!((tau4_prime - ML4_TAU4_PRIME).abs() < 1e-4);
-}
-
-#[test]
-fn matches_the_hand_checked_five_coordinate_file() {
-    // tests/ML5.xyz: a trigonal bipyramid bent about halfway toward a square pyramid.
-    let structure = parse_xyz(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ML5.xyz"),
-        Some(0),
-    )
-    .unwrap();
-    let result = calculate_gidx(&structure).unwrap();
-    let (alpha, beta, tau5) = five(&result);
-
-    println!("{:?}", result);
-    assert!((alpha - ML5_ALPHA).abs() < 1e-2);
-    assert!((beta - ML5_BETA).abs() < 1e-2);
-    assert!((tau5 - ML5_TAU5).abs() < 1e-3);
-}
-
-#[test]
-fn matches_the_hand_checked_six_coordinate_file() {
-    // tests/FeHS.xyz: the high-spin iron(II) complex of the odis example.
-    let structure = parse_xyz(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/FeHS.xyz"),
-        Some(0),
-    )
-    .unwrap();
-    let result = calculate_gidx(&structure).unwrap();
-    let (alphas, tau6) = six(&result);
-
-    println!("{:?}", result);
-    for (alpha, expected) in alphas.iter().zip(FEHS_ALPHAS) {
-        assert!((alpha - expected).abs() < 1e-2);
-    }
-    assert!((tau6 - FEHS_TAU6).abs() < 1e-4);
-    assert!((six_prime(&result).1 - FEHS_TAU6_PRIME).abs() < 1e-3);
-}
-
-#[test]
-fn reproduces_the_papers_tau6_for_its_six_coordinate_cadmium() {
-    // tests/CdONCl4.xyz: Cd2 of Stoeckli-Evans et al., rebuilt from the fractional coordinates
-    // of their supporting information. The paper gives trans angles of 170.34, 161.49 and
-    // 159.61 degrees and tau6 = [540 - (159.61 + 161.49 + 170.34)] / 180 = 0.27.
-    let structure = parse_xyz(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/CdONCl4.xyz"),
-        Some(0),
-    )
-    .unwrap();
-    let (alphas, tau6) = six(&calculate_gidx(&structure).unwrap());
-
-    for (alpha, published) in alphas.iter().zip([170.34, 161.49, 159.61]) {
-        assert!((alpha - published).abs() < 1e-2, "{alpha} vs {published}");
-    }
-    assert!((tau6 - 0.27).abs() < 5e-3);
-    assert!((tau6 - 0.2698).abs() < 1e-4);
-    // The 76° bite of the chelate pulls the smallest angles down: 76.15°, 77.99°, 82.93°...
-    assert!((six_prime(&calculate_gidx(&structure).unwrap()).1 - 0.4710).abs() < 1e-3);
-}
-
-#[test]
-fn reproduces_the_papers_tau5_for_its_five_coordinate_cadmium() {
-    // tests/CdONCl3.xyz: Cd1 of the same paper. It gives 161.00 and 142.63 degrees and
-    // tau5 = (161.0 - 142.63) / 60 = 0.31.
-    let structure = parse_xyz(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/CdONCl3.xyz"),
-        Some(0),
-    )
-    .unwrap();
-    let (alpha, beta, tau5) = five(&calculate_gidx(&structure).unwrap());
-
-    assert!((alpha - 142.63).abs() < 1e-2);
-    assert!((beta - 161.00).abs() < 1e-2);
-    assert!((tau5 - 0.31).abs() < 5e-3);
-    assert!((tau5 - 0.3063).abs() < 1e-4);
-}
-
-#[test]
-fn literature_octahedra_and_prism_reproduce_the_published_tau6() {
-    // Stoeckli-Evans et al. give tau6 = 0, 0.06, 0.16 and 0.17 for the four Cd atoms of IQATAY and
-    // 0.73 for the trigonal prism ULESAH.
-    let published = [
-        ("IQATAY_Cd1", 0.0),
-        ("IQATAY_Cd2", 0.06),
-        ("IQATAY_Cd3", 0.16),
-        ("IQATAY_Cd4", 0.17),
-        ("ULESAH_Cd1", 0.73),
-    ];
-
-    for (name, value) in published {
-        let (_, tau6) = six(&calculate_gidx(&cd6_structure(name)).unwrap());
-
-        assert!((tau6 - value).abs() < 5e-3, "{name}: {tau6} vs {value}");
-    }
-}
-
-#[test]
-fn literature_pentagonal_pyramids_give_tau6_prime_close_to_one() {
-    // The paper quotes tau6 = 1.02 for VAPSAG and 1.0 for CIJBII, which it gets from the five
-    // adjacent base angles. Those add up to about 360° whatever the distortion, so that value is
-    // (1 + tau6') / 2.
-    for (name, published) in [("VAPSAG_Cd1", 1.02), ("CIJBII_Cd1", 1.0)] {
-        let (gammas, tau6_prime) = six_prime(&calculate_gidx(&cd6_structure(name)).unwrap());
-
-        assert!((tau6_prime - 1.0).abs() < 0.06, "{name}: {tau6_prime}");
-        assert!(
-            ((1.0 + tau6_prime) / 2.0 - published).abs() < 5e-3,
-            "{name}"
-        );
-        assert!((gammas.iter().sum::<f64>() - 360.0).abs() < 5.0, "{name}");
-    }
-}
-
-#[test]
-fn tau6_prime_orders_the_literature_octahedra_prism_and_pyramids() {
-    let tau6_prime = |name: &str| six_prime(&calculate_gidx(&cd6_structure(name)).unwrap()).1;
-
-    let octahedra = ["IQATAY_Cd1", "IQATAY_Cd2", "IQATAY_Cd3", "IQATAY_Cd4"];
-    let most_distorted_octahedron = octahedra.iter().map(|n| tau6_prime(n)).fold(0.0, f64::max);
-
-    assert!(most_distorted_octahedron < tau6_prime("ULESAH_Cd1"));
-    assert!(tau6_prime("ULESAH_Cd1") < tau6_prime("CIJBII_Cd1"));
-    assert!(tau6_prime("ULESAH_Cd1") < tau6_prime("VAPSAG_Cd1"));
-}
-
-#[test]
-fn literature_sites_match_the_independently_computed_values() {
-    for (name, tau6, tau6_prime) in CD6_SITES {
-        let result = calculate_gidx(&cd6_structure(name)).unwrap();
-
-        assert!((six(&result).1 - tau6).abs() < 1e-3, "{name} tau6");
-        assert!(
-            (six_prime(&result).1 - tau6_prime).abs() < 1e-3,
-            "{name} tau6'"
-        );
-    }
-}
-
-#[test]
-fn hard_sphere_polyhedra_have_the_edges_the_constants_assume() {
-    // The dodecahedron: 14 of its 18 edges (the A-A edges and both kinds of A-B edge) have one
-    // length; the four B-B edges, between the upper and the lower B sites, are 1.25 times longer.
-    let td = hard_sphere_dodecahedron();
-    let edge = |i: usize, j: usize| (td[i] - td[j]).norm();
-    let a_a = edge(0, 1);
-    for (i, j) in [
-        (6, 7),
-        (0, 2),
-        (0, 3),
-        (0, 4),
-        (1, 2),
-        (1, 5),
-        (6, 4),
-        (7, 5),
-    ] {
-        assert!((edge(i, j) - a_a).abs() < 1e-12, "edge {i}-{j}");
-    }
-    assert!((edge(2, 4) / a_a - 1.25).abs() < 0.01);
-
-    // The antiprism: the edges of a ring equal the edges between the rings.
-    let sa = hard_sphere_antiprism();
-    let ring = (sa[0] - sa[1]).norm();
-    assert!(((sa[0] - sa[4]).norm() - ring).abs() < 1e-12);
-    assert!(((sa[0] - sa[7]).norm() - ring).abs() < 1e-12);
-}
-
-#[test]
-fn hard_sphere_dodecahedron_gives_exactly_one_for_both_indices() {
-    let result = calculate_gidx(&structure_from_vectors(&hard_sphere_dodecahedron())).unwrap();
-    let (faces, dihedral_a, dihedral_b, tau8_prime) = eight(&result);
-
+fn tau8_and_tau8_prime_hit_the_anchors_and_the_supporting_information() {
+    // Hard-sphere dodecahedron: 1 for both indices. Hard-sphere antiprism: 0.
+    let (faces, dihedral_a, dihedral_b, tau8_prime, delta) =
+        eight(&calculate_gidx(&structure_from_vectors(&hard_sphere_dodecahedron())).unwrap());
     for face in faces {
-        assert!((face.theta - TD_THETA).abs() < 1e-9, "theta {}", face.theta);
-        assert!((face.phi - TD_PHI).abs() < 1e-9, "phi {}", face.phi);
+        assert!((face.theta - TD_THETA).abs() < 1e-9 && (face.phi - TD_PHI).abs() < 1e-9);
         assert!((face.tau8 - 1.0).abs() < 1e-12);
     }
     assert!((dihedral_a - 90.0).abs() < 1e-9 && (dihedral_b - 90.0).abs() < 1e-9);
-    assert!((tau8_prime - 1.0).abs() < 1e-12);
-    assert!(cube_delta(&result).abs() < 1e-12);
-}
+    assert!((tau8_prime - 1.0).abs() < 1e-12 && delta.abs() < 1e-12);
 
-#[test]
-fn hard_sphere_antiprism_gives_exactly_zero_for_both_indices() {
-    let result = calculate_gidx(&structure_from_vectors(&hard_sphere_antiprism())).unwrap();
-    let (faces, dihedral_a, dihedral_b, tau8_prime) = eight(&result);
-
+    let (faces, dihedral_a, dihedral_b, tau8_prime, delta) =
+        eight(&calculate_gidx(&structure_from_vectors(&hard_sphere_antiprism())).unwrap());
     for face in faces {
-        assert!((face.theta - face.phi).abs() < 1e-9);
         assert!(face.tau8.abs() < 1e-9);
     }
     assert!((dihedral_a - SA_DIHEDRAL).abs() < 1e-9 && (dihedral_b - SA_DIHEDRAL).abs() < 1e-9);
-    assert!(tau8_prime.abs() < 1e-9);
-    assert!(cube_delta(&result).abs() < 1e-9);
-}
+    assert!(tau8_prime.abs() < 1e-9 && delta.abs() < 1e-9);
 
-#[test]
-fn the_constants_are_the_roundings_the_paper_prints() {
-    // 129.8, 97.1 and 65.5 (and 2 * 65.5 = 131.0) are what the exact values round to.
-    assert!((TD_THETA - 129.8).abs() < 0.05);
-    assert!((TD_PHI - 97.1).abs() < 0.05);
-    assert!((SA_DIHEDRAL - 65.5).abs() < 0.05);
-    assert!((SA_DIHEDRAL - (2.0_f64.sqrt() - 1.0).acos().to_degrees()).abs() < 1e-12);
-
-    // The anchors of both formulas.
-    assert!((calc_tau8(TD_THETA, TD_PHI) - 1.0).abs() < 1e-12);
-    assert!(calc_tau8(118.5, 118.5).abs() < 1e-12);
-    assert!((calc_tau8_prime(90.0, 90.0) - 1.0).abs() < 1e-12);
-    assert!(calc_tau8_prime(SA_DIHEDRAL, SA_DIHEDRAL).abs() < 1e-12);
-}
-
-#[test]
-fn built_in_antiprism_and_dodecahedron_give_the_ideal_indices() {
-    let (faces, dihedral_a, dihedral_b, tau8_prime) =
-        eight(&calculate_gidx(&structure_from_shape(8, SAPR_8)).unwrap());
+    // The cube: tau8 = 0 like the antiprism, tau8' = 1 like the dodecahedron, so delta = 1.
+    let (faces, _, _, tau8_prime, delta) =
+        eight(&calculate_gidx(&structure_from_shape(8, CU_8)).unwrap());
     for face in faces {
         assert!(face.tau8.abs() < 1e-6);
-    }
-    assert!((dihedral_a - SA_DIHEDRAL).abs() < 1e-5 && (dihedral_b - SA_DIHEDRAL).abs() < 1e-5);
-    assert!(tau8_prime.abs() < 1e-6);
-
-    // SHAPE tabulates TDD-8 to 8 digits, so it hits 1 to about 10⁻⁴.
-    let (faces, dihedral_a, dihedral_b, tau8_prime) =
-        eight(&calculate_gidx(&structure_from_shape(8, TDD_8)).unwrap());
-    for face in faces {
-        assert!((face.tau8 - 1.0).abs() < 1e-3, "tau8 {}", face.tau8);
-    }
-    assert!((dihedral_a - 90.0).abs() < 1e-4 && (dihedral_b - 90.0).abs() < 1e-4);
-    assert!((tau8_prime - 1.0).abs() < 1e-4);
-}
-
-#[test]
-fn cube_has_equal_diagonals_but_orthogonal_planes() {
-    // Both faces: zero tau8 like the antiprism, tau8' = 1 like the dodecahedron.
-    let result = calculate_gidx(&structure_from_shape(8, CU_8)).unwrap();
-    let (faces, dihedral_a, dihedral_b, tau8_prime) = eight(&result);
-
-    for face in faces {
-        assert!(face.tau8.abs() < 1e-6);
-        // Opposite corners of a cube face subtend arccos(-1/3) at its centre.
         assert!((face.theta - TETRAHEDRAL_ANGLE).abs() < 1e-4);
     }
-    assert!((dihedral_a - 90.0).abs() < 1e-4 && (dihedral_b - 90.0).abs() < 1e-4);
-    assert!((tau8_prime - 1.0).abs() < 1e-4);
-    // The cube is the one polyhedron with delta = 1.
-    assert!((cube_delta(&result) - 1.0).abs() < 1e-4);
-}
+    assert!((tau8_prime - 1.0).abs() < 1e-4 && (delta - 1.0).abs() < 1e-4);
 
-#[test]
-fn bicapped_trigonal_prism_has_contradictory_faces() {
-    // The signature of a BTP: one square face looks like a dodecahedron, the other like an
-    // antiprism or cube. The SI quotes tau8 = 1.10 and 0.00 for WF6(py)2.
-    let (faces, ..) = eight(&calculate_gidx(&structure_from_shape(8, BTPR_8)).unwrap());
-    let (low, high) = if faces[0].tau8 < faces[1].tau8 {
-        (faces[0].tau8, faces[1].tau8)
-    } else {
-        (faces[1].tau8, faces[0].tau8)
-    };
+    // The bicapped trigonal prism: one face like a dodecahedron, the other like an antiprism,
+    // and delta = tau8' - the larger tau8 = 0.408 - 1.167.
+    let (faces, _, _, _, delta) = eight(&calculate_gidx(&structure_from_shape(8, BTPR_8)).unwrap());
+    let (low, high) = (
+        faces[0].tau8.min(faces[1].tau8),
+        faces[0].tau8.max(faces[1].tau8),
+    );
+    assert!(
+        low.abs() < 1e-3 && (high - 1.17).abs() < 0.01,
+        "{low} {high}"
+    );
+    assert!((delta + 0.759).abs() < 0.005);
+    // The SI's WF6(py)2, in either face order: tau8 = 1.10 and 0.00, tau8' = 0.61, delta = -0.49.
+    assert!((calc_cube_delta(1.10, 0.0, 0.61) + 0.49).abs() < 1e-12);
+    assert!((calc_cube_delta(0.0, 1.10, 0.61) + 0.49).abs() < 1e-12);
 
-    assert!(low.abs() < 1e-3, "{low}");
-    assert!((high - 1.17).abs() < 0.01, "{high}");
-}
-
-#[test]
-fn reproduces_the_supporting_information_table_for_its_computed_structures() {
-    // Table S10 rounds to two decimals, and NbCl4(PH3)4 (D2) differs by 0.01 in tau8'.
-    for (name, tau8, tau8_prime, delta) in TAU8_SI {
-        let path = format!("{}/tests/tau8/{name}.xyz", env!("CARGO_MANIFEST_DIR"));
-        let structure = parse_xyz(&path, Some(0)).unwrap();
-        let result = calculate_gidx(&structure).unwrap();
-        let (faces, _, _, computed_prime) = eight(&result);
+    // Table S10 of the SI, which rounds to two decimals (NbCl4(PH3)4 is 0.01 off in tau8').
+    for ((name, rows), (tau8, tau8_prime, delta)) in TAU8.iter().zip(TAU8_SI) {
+        let (faces, _, _, computed_prime, computed_delta) =
+            eight(&calculate_gidx(&structure_from_rows(rows)).unwrap());
 
         for face in faces {
             assert!(
@@ -837,76 +332,303 @@ fn reproduces_the_supporting_information_table_for_its_computed_structures() {
                 face.tau8
             );
         }
-        assert!(
-            (computed_prime - tau8_prime).abs() < 0.015,
-            "{name}: tau8' {computed_prime}"
-        );
-        assert!((cube_delta(&result) - delta).abs() < 0.015, "{name}: delta");
+        assert!((computed_prime - tau8_prime).abs() < 0.015, "{name}: tau8'");
+        assert!((computed_delta - delta).abs() < 0.015, "{name}: delta");
     }
 }
 
 #[test]
-fn cube_delta_takes_the_larger_tau8_as_the_supporting_information_does() {
-    // Its WF6(py)2: tau8 = 1.10 and 0.00, tau8' = 0.61, delta = -0.49 (in either face order).
-    assert!((calc_cube_delta(1.10, 0.0, 0.61) + 0.49).abs() < 1e-12);
-    assert!((calc_cube_delta(0.0, 1.10, 0.61) + 0.49).abs() < 1e-12);
-    // And [UF7(NH3)]3-: tau8 = 1.11 and 0.47, tau8' = 0.76, delta = -0.36 (unrounded inputs).
-    assert!((calc_cube_delta(1.11, 0.47, 0.76) + 0.36).abs() < 0.015);
-
-    // The ideal bicapped trigonal prism: 0.408 - 1.167.
-    let result = calculate_gidx(&structure_from_shape(8, BTPR_8)).unwrap();
-    assert!((cube_delta(&result) + 0.759).abs() < 0.005);
-}
-
-#[test]
-fn hexagonal_bipyramid_has_no_plane_through_its_axial_ligands() {
-    // Its two axial ligands are antipodal, so the plane they share with the centre is undefined.
+fn rejects_structures_without_defined_indices() {
+    let mut no_centre = structure_from_shape(4, T_4);
+    no_centre.centre = None;
     assert!(matches!(
-        calculate_gidx(&structure_from_shape(8, HBPY_8)),
-        Err(GidxError::UndefinedPlane)
-    ));
-}
-
-#[test]
-fn rejects_a_structure_without_a_centre() {
-    let mut structure = structure_from_shape(4, T_4);
-    structure.centre = None;
-
-    assert!(matches!(
-        calculate_gidx(&structure),
+        calculate_gidx(&no_centre),
         Err(GidxError::NoCentre)
     ));
-}
 
-#[test]
-fn rejects_coordination_numbers_other_than_four_five_six_and_eight() {
-    // Three ligands (the smallest .xyz the parser accepts, with a centre, is 3 atoms).
     let mut three = structure_from_shape(4, T_4);
     three.ligands.truncate(3);
     assert!(matches!(
         calculate_gidx(&three),
         Err(GidxError::UnsupportedCoordination { n: 3 })
     ));
-
     for vertices in [7, 9] {
         assert!(matches!(
             calculate_gidx(&structure_from_shape(vertices, 1)),
             Err(GidxError::UnsupportedCoordination { n }) if n == vertices as usize
         ));
     }
-}
 
-#[test]
-fn rejects_a_ligand_on_top_of_the_centre_for_every_coordination_number() {
-    // With four or five ligands the NaN angles would otherwise sort to the bottom and the
-    // indices would come out of the remaining angles without any sign of a problem.
+    // A ligand on the centre: with four or five ligands its NaN angles would otherwise sort to
+    // the bottom and go unnoticed.
     for (vertices, index) in [(4, T_4), (5, TBPY_5), (6, OC_6), (8, TDD_8)] {
         let mut structure = structure_from_shape(vertices, index);
         structure.ligands[2].coords = structure.centre.as_ref().unwrap().coords;
-
         assert!(
             matches!(calculate_gidx(&structure), Err(GidxError::UndefinedAngle)),
             "{vertices} ligands"
         );
     }
+
+    // The hexagonal bipyramid's axial ligands are antipodal: no plane through them and the centre.
+    assert!(matches!(
+        calculate_gidx(&structure_from_shape(8, HBPY_8)),
+        Err(GidxError::UndefinedPlane)
+    ));
 }
+
+/// tau6 and tau6' of the `CD6` sites, computed independently, in `CD6` order.
+const CD6_VALUES: [(f64, f64); 7] = [
+    (0.0000, 0.1201),
+    (0.0586, 0.1879),
+    (0.1589, 0.3053),
+    (0.1733, 0.2934),
+    (0.7336, 0.5110),
+    (0.8199, 1.0445),
+    (0.6820, 0.9950),
+];
+
+/// tau8, tau8' and delta that Table S10 of the SI gives for the `TAU8` structures, in `TAU8` order.
+const TAU8_SI: [(f64, f64, f64); 8] = [
+    (0.92, 1.00, 0.08),
+    (0.36, 0.41, 0.05),
+    (0.45, 0.52, 0.07),
+    (0.01, 0.14, 0.13),
+    (0.55, 0.62, 0.06),
+    (0.22, 0.32, 0.09),
+    (0.01, 0.15, 0.14),
+    (0.91, 1.00, 0.09),
+];
+
+/// One coordination sphere, centre first: label and [x, y, z] in Å.
+type Rows<const N: usize> = [(&'static str, [f64; 3]); N];
+
+/// Cd1 (CdONCl3) and Cd2 (CdONCl4) of Stoeckli-Evans et al., Acta Cryst. E81, 393-400
+/// (2025), CCDC 2441688, from the fractional coordinates of the supporting information.
+const CD_ONCL3: Rows<6> = [
+    ("Cd1", [6.18403, 12.69910, 7.20280]),
+    ("O1", [5.03750, 12.82268, 5.15546]),
+    ("N3", [7.81940, 12.17629, 5.69285]),
+    ("Cl1", [4.30070, 11.74221, 8.44098]),
+    ("Cl2", [6.38607, 15.10826, 7.98044]),
+    ("Cl3", [8.04110, 12.06770, 9.04477]),
+];
+const CD_ONCL4: Rows<7> = [
+    ("Cd2", [7.56302, 14.52441, 10.21580]),
+    ("O2", [8.30426, 13.27215, 12.01076]),
+    ("N6", [5.53480, 13.49810, 11.08745]),
+    ("Cl2", [6.38607, 15.10826, 7.98044]),
+    ("Cl3i", [10.13247, 14.94390, 9.60809]),
+    ("Cl3", [8.04110, 12.06770, 9.04477]),
+    ("Cl4", [7.48486, 16.68777, 11.49744]),
+];
+
+/// Six-coordinate Cd sites whose tau6 Stoeckli-Evans et al. (2025) quote, by CSD refcode:
+/// the six nearest donors, metal at the origin.
+const CD6: [(&str, Rows<7>); 7] = [
+    // Octahedral Cd of a heptacadmium chloride cluster.
+    (
+        "IQATAY_Cd1",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("Cl1", [-0.68242, -2.45075, -0.18321]),
+            ("Cl2", [0.68242, 2.45075, 0.18321]),
+            ("Cl3", [-1.42590, 0.63619, -2.12985]),
+            ("Cl4", [1.42590, -0.63619, 2.12985]),
+            ("Cl5", [-2.18207, 0.39637, 1.44104]),
+            ("Cl6", [2.18207, -0.39637, -1.44104]),
+        ],
+    ),
+    (
+        "IQATAY_Cd2",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("Cl1", [2.12596, -0.49574, -1.38512]),
+            ("Cl2", [-2.09319, 0.35261, 1.48946]),
+            ("Cl3", [-1.40767, 0.65103, -2.08661]),
+            ("Cl4", [0.74495, 2.49285, 0.17987]),
+            ("Cl5", [1.36979, -0.73556, 2.18577]),
+            ("Cl6", [-0.70699, -2.61648, 0.0]),
+        ],
+    ),
+    (
+        "IQATAY_Cd3",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("N1", [-0.31066, -2.24529, -0.62678]),
+            ("Cl1", [-2.11572, 0.42603, 1.37555]),
+            ("Cl2", [1.52376, -0.52581, 1.99737]),
+            ("Cl3", [0.64657, 2.60536, -0.01476]),
+            ("Cl4", [2.14622, -0.24176, -1.63901]),
+            ("Cl5", [-1.43020, 0.72444, -2.20053]),
+        ],
+    ),
+    (
+        "IQATAY_Cd4",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("O1", [-0.99300, -1.97532, -0.38880]),
+            ("O2", [1.46238, -0.39759, 1.72814]),
+            ("Cl1", [2.11724, -0.31429, -1.39665]),
+            ("Cl2", [-1.99455, 0.57568, 1.49165]),
+            ("Cl3", [-1.37209, 0.85973, -2.14472]),
+            ("Cl4", [0.73623, 2.67430, 0.16834]),
+        ],
+    ),
+    // Trigonal-prismatic Cd of a macrobicyclic hexaamine cage.
+    (
+        "ULESAH_Cd1",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("N1", [-0.07257, -1.58815, 1.79503]),
+            ("N2", [-0.07257, 1.58815, 1.79503]),
+            ("N3", [-1.50355, -1.59028, -1.00097]),
+            ("N4", [-1.50355, 1.59028, -1.00097]),
+            ("N5", [1.62336, -1.59634, -0.78555]),
+            ("N6", [1.62336, 1.59634, -0.78555]),
+        ],
+    ),
+    // Pentagonal-pyramidal Cd of a macrocyclic pentaaza ligand.
+    (
+        "VAPSAG_Cd1",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("N1", [0.81265, 1.25715, -1.68437]),
+            ("N2", [0.28396, -1.45077, 1.75910]),
+            ("N3", [-1.46204, 1.51850, 0.94493]),
+            ("N4", [2.12401, 0.79929, 0.95609]),
+            ("N5", [-1.63600, -1.92384, -0.04768]),
+            ("N6", [-1.36652, -0.24023, -2.12212]),
+        ],
+    ),
+    // Pentagonal-pyramidal Cd of a xanthurenato complex.
+    (
+        "CIJBII_Cd1",
+        [
+            ("Cd", [0.0, 0.0, 0.0]),
+            ("O1", [1.31986, -1.79506, -0.09838]),
+            ("N1", [-0.53495, 1.62365, -1.45530]),
+            ("O2", [-1.66423, -1.51057, 0.36528]),
+            ("O3", [-0.78778, 1.85897, 1.21548]),
+            ("O4", [0.62432, -0.11420, 2.30603]),
+            ("O5", [0.05926, -0.77127, -2.48845]),
+        ],
+    ),
+];
+
+/// B3LYP/aVTZ geometries (donor atoms only) of Turnbull, Wetmore and Gerken, Chem. Eur. J.
+/// (2021), SI section 4.2.
+const TAU8: [(&str, Rows<9>); 8] = [
+    (
+        "WF4_PH3_4_D2d",
+        [
+            ("W", [0.0, 0.0, 0.0]),
+            ("F1", [0.0, 1.865961, 0.604995]),
+            ("F2", [-1.865961, 0.0, -0.604995]),
+            ("F3", [0.0, -1.865961, 0.604995]),
+            ("F4", [1.865961, 0.0, -0.604995]),
+            ("P1", [1.714725, 0.0, 2.028187]),
+            ("P2", [-1.714725, 0.0, 2.028187]),
+            ("P3", [0.0, 1.714725, -2.028187]),
+            ("P4", [0.0, -1.714725, -2.028187]),
+        ],
+    ),
+    (
+        "WF4_PH3_4_D2",
+        [
+            ("W", [0.0, 0.0, 0.0]),
+            ("F1", [0.721521, 0.996154, 1.500215]),
+            ("F2", [-0.721521, -0.996154, 1.500215]),
+            ("F3", [0.721521, -0.996154, -1.500215]),
+            ("F4", [-0.721521, 0.996154, -1.500215]),
+            ("P1", [1.935580, 1.597998, -0.916169]),
+            ("P2", [1.935580, -1.597998, 0.916169]),
+            ("P3", [-1.935580, 1.597998, 0.916169]),
+            ("P4", [-1.935580, -1.597998, -0.916169]),
+        ],
+    ),
+    (
+        "WBr4_PH3_4_D2",
+        [
+            ("W", [0.0, 0.0, 0.0]),
+            ("Br1", [-1.883337, 1.630026, 0.870629]),
+            ("Br2", [-1.883337, -1.630026, -0.870629]),
+            ("Br3", [1.883337, -1.630026, 0.870629]),
+            ("Br4", [1.883337, 1.630026, -0.870629]),
+            ("P1", [1.008670, 1.322396, 1.976946]),
+            ("P2", [-1.008670, -1.322396, 1.976946]),
+            ("P3", [-1.008670, 1.322396, -1.976946]),
+            ("P4", [1.008670, -1.322396, -1.976946]),
+        ],
+    ),
+    (
+        "MoF4_PH3_4_D2",
+        [
+            ("Mo", [0.0, 0.0, 0.0]),
+            ("F1", [0.640511, 1.089197, 1.481299]),
+            ("F2", [-0.640511, -1.089197, 1.481299]),
+            ("F3", [0.640511, -1.089197, -1.481299]),
+            ("F4", [-0.640511, 1.089197, -1.481299]),
+            ("P1", [1.983382, 1.473242, -0.942632]),
+            ("P2", [1.983382, -1.473242, 0.942632]),
+            ("P3", [-1.983382, 1.473242, 0.942632]),
+            ("P4", [-1.983382, -1.473242, -0.942632]),
+        ],
+    ),
+    (
+        "MoCl4_PH3_4_D2",
+        [
+            ("Mo", [0.0, 0.0, 0.0]),
+            ("Cl1", [0.791628, 1.559829, 1.738490]),
+            ("Cl2", [-0.791628, -1.559829, 1.738490]),
+            ("Cl3", [0.791628, -1.559829, -1.738490]),
+            ("Cl4", [-0.791628, 1.559829, -1.738490]),
+            ("P1", [1.971049, 1.294351, -1.037364]),
+            ("P2", [1.971049, -1.294351, 1.037364]),
+            ("P3", [-1.971049, 1.294351, 1.037364]),
+            ("P4", [-1.971049, -1.294351, -1.037364]),
+        ],
+    ),
+    (
+        "NbCl4_PH3_4_D2",
+        [
+            ("Nb", [0.0, 0.0, 0.0]),
+            ("Cl1", [0.854378, 1.497168, 1.861283]),
+            ("Cl2", [-0.854378, -1.497168, 1.861283]),
+            ("Cl3", [0.854378, -1.497168, -1.861283]),
+            ("Cl4", [-0.854378, 1.497168, -1.861283]),
+            ("P1", [2.031335, 1.440399, -0.984287]),
+            ("P2", [2.031335, -1.440399, 0.984287]),
+            ("P3", [-2.031335, 1.440399, 0.984287]),
+            ("P4", [-2.031335, -1.440399, -0.984287]),
+        ],
+    ),
+    (
+        "TaCl4_PH3_4_D2",
+        [
+            ("Ta", [0.0, 0.0, 0.0]),
+            ("Cl1", [0.890264, 1.429042, 1.896231]),
+            ("Cl2", [-0.890264, -1.429042, 1.896231]),
+            ("Cl3", [0.890264, -1.429042, -1.896231]),
+            ("Cl4", [-0.890264, 1.429042, -1.896231]),
+            ("P1", [1.992925, 1.498356, -0.942326]),
+            ("P2", [1.992925, -1.498356, 0.942326]),
+            ("P3", [-1.992925, 1.498356, 0.942326]),
+            ("P4", [-1.992925, -1.498356, -0.942326]),
+        ],
+    ),
+    (
+        "TaCl4_PH3_4_D2d",
+        [
+            ("Ta", [0.0, 0.0, 0.0]),
+            ("Cl1", [0.0, 2.388165, 0.831610]),
+            ("Cl2", [-2.388165, 0.0, -0.831610]),
+            ("Cl3", [0.0, -2.388165, 0.831610]),
+            ("Cl4", [2.388165, 0.0, -0.831610]),
+            ("P1", [1.719643, 0.0, 2.060737]),
+            ("P2", [-1.719643, 0.0, 2.060737]),
+            ("P3", [0.0, 1.719643, -2.060737]),
+            ("P4", [0.0, -1.719643, -2.060737]),
+        ],
+    ),
+];

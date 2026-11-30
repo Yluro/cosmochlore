@@ -208,10 +208,12 @@ Yang 2007, Okuniewski 2015, Stoeckli-Evans 2025, Turnbull/Wetmore/Gerken 2021.
 Fixtures and pinned values:
 - Ideal built-in shapes; the docs page `content/theory/geometry-indices.md` lists every 4-, 5-, 6-
   and 8-vertex ideal shape's values.
-- `tests/ML4.xyz`, `tests/ML5.xyz`, `tests/FeHS.xyz`.
-- `tests/CdONCl4.xyz` (τ6 0.27), `tests/CdONCl3.xyz` (τ5 0.31) — the paper's Cd centres from its SI.
-- `tests/cd6/`: CSD Cd sites IQATAY Cd1-4, ULESAH, VAPSAG, CIJBII.
-- `tests/tau8/`: reproduces SI Table S10 for 8 structures within 0.01.
+- One unit test per coordination number plus one for the errors, in `src/gidx/tests.rs`. The
+  literature structures are inlined there with their sources; unit tests read no files.
+  `tests/ML4.xyz`, `ML5.xyz`, `FeCl6.xyz` and `tau8/WF4_PH3_4_D2d.xyz` are covered by the goldens.
+- `CD_ONCL4` (τ6 0.27), `CD_ONCL3` (τ5 0.31) — the paper's Cd centres from its SI.
+- `CD6`: CSD Cd sites IQATAY Cd1-4, ULESAH, VAPSAG, CIJBII.
+- `TAU8`: reproduces SI Table S10 for 8 structures within 0.01.
 
 Decisions to preserve:
 - Exact tetrahedral angle arccos(−1/3), not 109.5°/141°: an ideal tetrahedron gives exactly 1.
