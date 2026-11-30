@@ -1,0 +1,51 @@
+
+  _  ______   _____ __  __  ____   _____ _    _ _      ____  _____
+ | |/ / __ \ / ____|  \/  |/ __ \ / ____| |  | | |    / __ \|  __ \
+ | ' / |  | | (___ | \  / | |  | | |    | |__| | |   | |  | | |__) |
+ |  /  |  | |\___ \| |\/| | |  | | |    |  __  | |   | |  | |  _  /
+ | . \ |__| |____) | |  | | |__| | |____| |  | | |___| |__| | | \ \
+ |_|\_\____/|_____/|_|  |_|\____/ \_____|_|  |_|______\____/|_|  \_\
+
+Shape and Symmetry Measures in Rust.
+Authors: José Serrano Guarinos <jose.serranog@ub.edu>
+Repository: https://github.com/Yluro/cosmochlore
+
+Input file: FeHS.xyz
+=====================================
+ Octahedral distortion parameters
+-------------------------------------
+ Mean d(M-X)           2.1623  Ang
+ Zeta                  0.3622  Ang
+ Delta               0.001007
+ Sigma                  82.29  deg
+ Theta                 306.81  deg
+ Volume               12.9644  Ang^3
+-------------------------------------
+ Tau                    54.42  deg
+ Mu                      0.17  Ang
+=====================================
+Writing output table to FeHS_odis_table.csv...
+
+Input file: FeHS.xyz
+=============================================
+ Symbol   Shape            Symmetry   CShM
+---------------------------------------------
+ OC-6     Octahedron       Oh         2.089
+ TPR-6    Trigonal prism   D3h        11.079
+---------------------------------------------
+Writing output table to FeHS_cshm_table.csv...
+
+Input file: FeHS.xyz
+========================
+ Point group  CSoM
+------------------------
+ Oh           5.380
+ D4h          5.611
+ D3h          17.716
+ D3d          5.691
+ D2h          5.948
+ C4v          4.947
+ C3v          5.198
+ C2v          2.420
+------------------------
+Writing output table to FeHS_csom_table.csv...

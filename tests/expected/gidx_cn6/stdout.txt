@@ -1,0 +1,29 @@
+
+  _  ______   _____ __  __  ____   _____ _    _ _      ____  _____
+ | |/ / __ \ / ____|  \/  |/ __ \ / ____| |  | | |    / __ \|  __ \
+ | ' / |  | | (___ | \  / | |  | | |    | |__| | |   | |  | | |__) |
+ |  /  |  | |\___ \| |\/| | |  | | |    |  __  | |   | |  | |  _  /
+ | . \ |__| |____) | |  | | |__| | |____| |  | | |___| |__| | | \ \
+ |_|\_\____/|_____/|_|  |_|\____/ \_____|_|  |_|______\____/|_|  \_\
+
+Shape and Symmetry Measures in Rust.
+Authors: José Serrano Guarinos <jose.serranog@ub.edu>
+Repository: https://github.com/Yluro/cosmochlore
+
+Input file: FeCl6.xyz
+=====================================
+ Geometry indices (CN = 6)
+-------------------------------------
+ Alpha 1               180.00  deg
+ Alpha 2               180.00  deg
+ Alpha 3               180.00  deg
+ Gamma 1                90.00  deg
+ Gamma 2                90.00  deg
+ Gamma 3                90.00  deg
+ Gamma 4                90.00  deg
+ Gamma 5                90.00  deg
+-------------------------------------
+ Tau6                   0.000
+ Tau6'                  0.000
+=====================================
+Writing output table to FeCl6_gidx_table.csv...

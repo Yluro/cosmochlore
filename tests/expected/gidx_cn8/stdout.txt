@@ -1,0 +1,29 @@
+
+  _  ______   _____ __  __  ____   _____ _    _ _      ____  _____
+ | |/ / __ \ / ____|  \/  |/ __ \ / ____| |  | | |    / __ \|  __ \
+ | ' / |  | | (___ | \  / | |  | | |    | |__| | |   | |  | | |__) |
+ |  /  |  | |\___ \| |\/| | |  | | |    |  __  | |   | |  | |  _  /
+ | . \ |__| |____) | |  | | |__| | |____| |  | | |___| |__| | | \ \
+ |_|\_\____/|_____/|_|  |_|\____/ \_____|_|  |_|______\____/|_|  \_\
+
+Shape and Symmetry Measures in Rust.
+Authors: José Serrano Guarinos <jose.serranog@ub.edu>
+Repository: https://github.com/Yluro/cosmochlore
+
+Input file: WF4_PH3_4_D2d.xyz
+=====================================
+ Geometry indices (CN = 8)
+-------------------------------------
+ Theta 1               125.67  deg
+ Phi 1                  95.46  deg
+ Theta 2               125.67  deg
+ Phi 2                  95.46  deg
+ Dihedral A             90.00  deg
+ Dihedral B             90.00  deg
+-------------------------------------
+ Tau8 (face 1)          0.923
+ Tau8 (face 2)          0.923
+ Tau8'                  1.000
+ Tau8'-Tau8             0.077
+=====================================
+Writing output table to WF4_PH3_4_D2d_gidx_table.csv...

@@ -1,0 +1,26 @@
+
+  _  ______   _____ __  __  ____   _____ _    _ _      ____  _____
+ | |/ / __ \ / ____|  \/  |/ __ \ / ____| |  | | |    / __ \|  __ \
+ | ' / |  | | (___ | \  / | |  | | |    | |__| | |   | |  | | |__) |
+ |  /  |  | |\___ \| |\/| | |  | | |    |  __  | |   | |  | |  _  /
+ | . \ |__| |____) | |  | | |__| | |____| |  | | |___| |__| | | \ \
+ |_|\_\____/|_____/|_|  |_|\____/ \_____|_|  |_|______\____/|_|  \_\
+
+Shape and Symmetry Measures in Rust.
+Authors: José Serrano Guarinos <jose.serranog@ub.edu>
+Repository: https://github.com/Yluro/cosmochlore
+
+Input file: FeHS.xyz
+========================
+ Point group  CSoM
+------------------------
+ Oh           5.380
+ D4h          5.611
+------------------------
+Writing output table to FeHS_csom_table.csv...
+Writing operation details to FeHS_Oh_details.csv...
+Writing operation details to FeHS_D4h_details.csv...
+Writing operated coordinates to FeHS_Oh_operated.xyz...
+Writing operated coordinates to FeHS_D4h_operated.xyz...
+Writing merged mol2 to FeHS_Oh_merged.mol2...
+Writing merged mol2 to FeHS_D4h_merged.mol2...

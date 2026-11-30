@@ -1,0 +1,24 @@
+
+  _  ______   _____ __  __  ____   _____ _    _ _      ____  _____
+ | |/ / __ \ / ____|  \/  |/ __ \ / ____| |  | | |    / __ \|  __ \
+ | ' / |  | | (___ | \  / | |  | | |    | |__| | |   | |  | | |__) |
+ |  /  |  | |\___ \| |\/| | |  | | |    |  __  | |   | |  | |  _  /
+ | . \ |__| |____) | |  | | |__| | |____| |  | | |___| |__| | | \ \
+ |_|\_\____/|_____/|_|  |_|\____/ \_____|_|  |_|______\____/|_|  \_\
+
+Shape and Symmetry Measures in Rust.
+Authors: José Serrano Guarinos <jose.serranog@ub.edu>
+Repository: https://github.com/Yluro/cosmochlore
+
+Input file: ML4.xyz
+==============================================================
+ Symbol    Shape                            Symmetry   CShM
+--------------------------------------------------------------
+ PP-5      Pentagon                         D5h        40.351
+ vOC-5     Vacant octahedron                C4v        23.892
+ TBPY-5    Trigonal bipyramid               D3h        23.975
+ SPY-5     Spherical square pyramid         C4v        21.323
+ JTBPY-5   Johnson trigonal bipyramid J12   D3h        21.622
+--------------------------------------------------------------
+Only extremely distorted geometries were found for this shape. Make sure the .xyz file is correct.
+Writing output table to ML4_cshm_table.csv...

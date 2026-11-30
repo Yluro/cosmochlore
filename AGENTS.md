@@ -58,6 +58,10 @@ cargo fmt --check
   meant to alter it. `tests/output.rs` checks it against `tests/expected/`; after an intended
   change, rerun it with `UPDATE_EXPECTED=1` and review the diff. Baselines are in SHIPPED.md
   (for example, `csom tests/FeHS.xyz -p Oh D4h` gives Oh 5.380 and D4h 5.611 in about 0.22 s).
+- Each subcommand has one golden test in `tests/output.rs`: a single run that turns on as many of
+  its flags and output files as it can. A second input only when one run can't cover it: `gidx`
+  runs one file per coordination number, and `cshm` adds an `-n` run on a structure without a
+  centre. Don't add a second golden test for a module; extend the one it has.
 - `cshm` keeps the centre pinned in the permutation search (SHIPPED.md A9).
 - Tests must be path-portable and must not assert on wall-clock time. Count search nodes instead.
 - Don't add a dependency without giving the reason in the PR.
