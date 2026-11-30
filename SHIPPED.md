@@ -98,7 +98,7 @@ moved them, so grep before trusting one.
   user YAML shapes and `CShMResult` owns its strings. `BuiltinShape`, the `From` impl and the
   table are emitted by `generate_builtin_shapes_rs.py`. The 92 entries are field-for-field
   identical to the old table, and `tests/output.rs` output is unchanged. Not timed: a run does
-  one lookup. `src/data/standard_shapes.rs`, `src/cshm/shape_lookup.rs`
+  one lookup. `src/data/standard_shapes.rs`, `src/cshm/lookup.rs`
 - **C14 (part)** — `license = "GPL-3.0-only"` in `Cargo.toml` (`734c0a9`). Release profile still open.
 
 ## Simplification
