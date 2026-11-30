@@ -444,9 +444,10 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
         by unit-vector height, as the problem side does, left the count at 34. Real structures: all
         five FeHS shapes were found exactly. The La03 misses (JAPPR-11 +0.53, JASPC-11 +2.0, HP-11
         +0.75) are of these two kinds.
-    - **CLI** (decided): `cshm -m/--match <auto|exact|belt>`, default `auto`. Model it on `csom`'s
-      `-m/--mode`: a `#[derive(Debug, Clone, clap::ValueEnum)] pub enum MatchingMode { Auto,
-      Exact, Belt }` (next to `CShMResult` in `src/cshm/types.rs`), declared in `CshmArgs` as
+    - **CLI** (decided): `cshm -m/--match <auto|exact|belt|no-perm>`, default `auto`. Model it on
+      `csom`'s `-m/--mode`: a `#[derive(Debug, Clone, clap::ValueEnum)] pub enum MatchingMode {
+      Auto, Exact, Belt, NoPerm }` (clap spells `NoPerm` as `no-perm`; next to `CShMResult` in
+      `src/cshm/types.rs`), declared in `CshmArgs` as
       `#[arg(short = 'm', long = "match", value_enum, default_value = "auto")]`, as `CenteringMode`
       is in `src/cli.rs` and `CsomArgs`. `-m` is still free in `cshm`.
       - `auto`, the default: `exact` when CN < 12, `belt` when CN ≥ 12. CN is the number of
@@ -454,6 +455,13 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       - `exact`: today's B&B at any CN, unchanged. Its help text should say that it can run for
         minutes or hours above CN ≈ 20.
       - `belt`: steps 1–6 at any CN. Below 12 it is mainly for tests and comparisons.
+      - `no-perm`: no permutation search. Ligand `i` of the input is matched to vertex `i` of the
+        reference in YAML order, and the centre to the centre (with `-n`, atom `i` to vertex `i`).
+        Only the rotation is optimised: one Kabsch SVD per shape. It is for inputs whose order
+        already follows the reference (an `--ideal` file, a structure built from the shape) and
+        for scoring a chosen correspondence. The value is the exact S of that correspondence but
+        only an upper bound on the CShM, so it is printed with the marker and `exact` is false.
+        `auto` never selects it.
 
       At CN = 12, `auto` switches to `belt`. In every CN-12 measurement above, the plain B&B
       finished in well under the budget, so the certificate completes and the values equal
@@ -469,7 +477,8 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       `CshmSettings` with a `Default` impl, with `cli.rs` reading its `default_value_t`s from it
       (B10 pattern). Output:
       - a header line naming the mode used (e.g. `Matching: auto (belt, CN 24)`);
-      - unproven values printed with a marker (`8.172*`) and a footnote line under the table;
+      - unproven values printed with a marker (`8.172*`) and a footnote line under the table
+        (for `no-perm`, the footnote says the input order was used as given);
       - an `exact` column in the CSV.
 
       Never print an unproven value without its marker (README promise).
@@ -480,6 +489,10 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       - `permutations.rs`: `find_best_permutation` takes an optional incumbent and node budget
         and returns whether it finished. The search logic is otherwise untouched.
       - `CShMResult` gains `exact: bool`.
+      - `permutations.rs`: a `score_fixed_order(reference, problem)` for `no-perm`. It normalises
+        both sets as `find_best_permutation` does and returns the same tuple (S, identity
+        permutation, reconstructed shape, rotation), reusing `correlation_matrix`,
+        `optimal_rotation` and `shape_measure`, so `calc_cshm` and `--ideal` need no special case.
       - Scan directions reuse `csom::seeding::fibonacci_hemisphere`, after it moves to a neutral
         module (`CSM_PLAN.md` P0.3).
     - **Tests** (no wall-clock asserts, E3):
@@ -497,6 +510,10 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       - CLI: `-m` defaults to `auto`; `auto` and `--match exact` give byte-identical output on the
         CN < 12 fixtures (`tests/FeHS.xyz`, `tests/La03.xyz`, plus `-n` runs); a budget of 1 node
         forces the "not proven" path, and the marker and the CSV `exact = false` appear.
+      - `no-perm`: a built-in shape's own vertices in YAML order give S = 0 against that shape;
+        the same vertices shuffled give S > 0 under `no-perm` and 0 under `exact`; on
+        `tests/FeHS.xyz`, every shape's `no-perm` S is ≥ its `exact` S − 5e-4, with the marker
+        printed and `exact = false` in the CSV.
     - **Phases** (one PR each; CI gates as in E2; `csom` and `odis` output byte-identical
       throughout):
       - 21a: `src/cshm/belts.rs` — `ReferenceBelts` and `belt_match` (steps 1–5) as a library
@@ -504,7 +521,8 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       - 21b: certificate (step 6). `find_best_permutation` takes an optional incumbent and node
         budget, and `CShMResult` gains `exact`. With no incumbent and no budget, results are
         unchanged.
-      - 21c: `-m/--match`, `--nodes`, `CshmSettings`, the output marker, the CSV column, a docs
+      - 21c: `-m/--match` (including `no-perm` and `score_fixed_order`), `--nodes`,
+        `CshmSettings`, the output marker, the CSV column, a docs
         section in `content/Modules/cshm.md` ("The `--match` modes"), and new output patterns in `.gitignore` if any (E7).
     - **Not adopted from Polynator**: hand-written belts per model (derived automatically here);
       the q2 angular estimate (exact scoring is cheap); strategies 2 and 3 for prolate and oblate
