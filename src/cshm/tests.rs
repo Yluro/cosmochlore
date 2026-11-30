@@ -486,9 +486,7 @@ fn finds_correct_number_of_shapes() {
         .map(|(_, shapes)| shapes.len())
         .collect();
 
-    let mut expected = vec![3, 4, 4, 5, 5, 7, 13, 13, 13, 7, 13, 1, 2, 1, 1];
-    expected.sort();
-
+    let expected = vec![3, 4, 4, 5, 5, 7, 13, 13, 13, 7, 13, 1, 2, 1, 1];
     assert_eq!(counts, expected)
 }
 
