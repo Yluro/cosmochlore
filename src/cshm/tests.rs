@@ -198,6 +198,7 @@ fn bnb_matches_bf_matches_shape21_hard() {
     )
 }
 
+// REVIEW-CUT: asserts wall-clock time (AGENTS.md forbids it); its SHAPE 2.1 check repeats bnb_matches_bf_matches_shape21_hard.
 #[test]
 fn bnb_is_faster_than_bf() {
     let problem = [
@@ -359,6 +360,7 @@ fn finds_correct_number_of_shapes() {
     assert_eq!(counts, expected)
 }
 
+// REVIEW-CUT: the cshm golden prints every 6-vertex symbol and name; odis --full covers index lookup.
 #[test]
 fn matches_shape21_library() {
     let shapes = shape_by_vertex(12).unwrap();

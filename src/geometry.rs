@@ -205,6 +205,7 @@ mod tests {
     use super::*;
     use std::f64::consts::PI;
 
+    // REVIEW-CUT: gidx tau4_and_tau4_prime_hit_the_ideal_anchors (cube corners) fails at 1e-12 if the constant is off.
     #[test]
     fn tetrahedral_angle_constant_is_arccos_minus_one_third() {
         let exact = (-1.0_f64 / 3.0).acos().to_degrees();

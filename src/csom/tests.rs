@@ -46,6 +46,7 @@ fn can_rotate_and_assign() {
     assert_eq!(perm, expected_perm)
 }
 
+// REVIEW-CUT: ignoring_labels_... asserts the same nonzero deviation; move the strip_label assert into label_groups_come_out_in_label_order.
 #[test]
 fn mismatched_gives_nonzero_dev() {
     let mut shape: Vec<Vector3<f64>> = octahedron();
@@ -198,6 +199,7 @@ fn matches_expected_sds_after_permutation() {
     assert!((sds - 100.0).abs() < 1e-6, "expected sds = 100, got {sds}");
 }
 
+// REVIEW-CUT: search_best_axis_converges_for_rotated_octahedron checks Oh = 0 from a harder start.
 #[test]
 fn oc_for_oh_point_group() {
     let mut shape: Vec<Vector3<f64>> = octahedron();
@@ -369,6 +371,7 @@ fn water_structure() -> CsomStructure {
     }
 }
 
+// REVIEW-CUT: search_best_axis_converges_for_rotated_octahedron runs the same refinement from a harder start.
 #[test]
 fn refine_axis_from_seed_converges_for_perfect_octahedron() {
     let structure = octahedron_structure();
@@ -385,6 +388,7 @@ fn refine_axis_from_seed_converges_for_perfect_octahedron() {
     );
 }
 
+// REVIEW-CUT: search_best_axis_rejects_unknown_point_group checks the same error one call further out.
 #[test]
 fn unknown_point_group_is_rejected() {
     let result = pointgroup_operations("NotAGroup");

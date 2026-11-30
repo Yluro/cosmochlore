@@ -96,6 +96,7 @@ impl Table {
 mod tests {
     use super::*;
 
+    // REVIEW-CUT: every golden stdout renders its tables through Table.
     #[test]
     fn renders_fixed_and_dynamic_columns_between_rules() {
         let mut table = Table::new(&[Width::Dynamic, Width::Fixed(8)]);
