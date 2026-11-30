@@ -203,18 +203,11 @@ fn calc_vol(centre: Vector3<f64>, ligands: &[Vector3<f64>; 6]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cshm::test_utils::structure_from_shape;
-    use crate::xyz::parse_xyz;
+    use crate::cshm::test_utils::{FEHS, structure_from_rows, structure_from_shape};
 
     #[test]
     fn matches_octadist_results() {
-        let structure = parse_xyz(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/FeHS.xyz"),
-            Some(0),
-        )
-        .unwrap();
-
-        let calc = calculate_od(&structure);
+        let calc = calculate_od(&structure_from_rows(&FEHS));
         assert!(calc.is_ok());
 
         let calc = calc.unwrap();
