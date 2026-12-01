@@ -12,10 +12,12 @@ Line references drift; grep before trusting one.
 2. **Measure 1** — minimal-distortion paths / shape maps.
 3. **Measure 16** (rest), then **14** (retires the all-47 default), then **13**.
 4. **Measures 17–18** — ADPs and the TDPS library. 17 step 1 and 18 first; they need no sampling.
-5. **Measure 19** — dynamic shapes: 19a with the FeHS fixtures, then 19b and item 20. Only needs
-   the existing `cshm` B&B, so it can move ahead of steps 1–4. Do 19c with measure 1; 19d last.
-6. **Measure 21** — 21a → 21b → 21c, before any `dshm` family at CN ≥ 12. Touches only `cshm`;
-   `--match exact` keeps today's output.
+5. **D13** — move the shape-matching search to `src/matching/` (with CSM_PLAN.md P0.3). Pure
+   moves, all output byte-identical. Do it before 19a and 21a, which build on it.
+6. **Measure 19** — dynamic shapes: 19a with the FeHS fixtures, then 19b and item 20. Only needs
+   D13 and the existing B&B, so it can move ahead of steps 1–4. Do 19c with measure 1; 19d last.
+7. **Measure 21** — 21a → 21b → 21c, before any `dshm` family at CN ≥ 12. Touches only
+   `matching` and `cshm`; `--match exact` keeps today's output.
 
 ## Open fixes
 
@@ -30,6 +32,7 @@ Line references drift; grep before trusting one.
 | D2 | Dead `points` array built only to construct `vectors` | `src/odis/calc.rs` |
 | D6 | `find_best_permutation`'s rotation return unused | `src/cshm/mod.rs` |
 | D12 | Merge `csom`'s refinement flags (`-s`, `-i`, `-T`) into one (details below) | `src/cli.rs` |
+| D13 | Shape matching lives in `cshm` but `dshm`, `csom` and `csm` need it (details below) | `src/matching/` |
 | E1 | No `lib.rs`, so no integration tests | — |
 | E3 | `bnb_is_faster_than_bf` asserts on wall-clock time | `src/cshm/tests.rs` |
 
@@ -46,6 +49,49 @@ Line references drift; grep before trusting one.
 - `settings()` builds `search` from the one flag; `OptimiserSettings::default()` stays the
   single source of the defaults.
 - Output with the defaults is unchanged (`tests/output.rs`). Docs: the `csom` options table.
+
+### D13 — a shared `matching` module
+
+`cshm`'s permutation search is about to gain belt matching, a certificate and a no-perm mode
+(measure 21), and `dshm` (measure 19) calls the same search for every seed. `csom` and `csm`
+match atoms with the Hungarian algorithm. Move all of it out of `cshm` and `csom` into
+`src/matching/` (decided name), so no module imports another module's internals. This item also
+does CSM_PLAN.md P0.3, the other shared-code moves `csm` needs.
+
+- **`src/matching/`**, declared `mod matching;` in `main.rs` in alphabetical order:
+  - `permutations.rs` ← `src/cshm/permutations.rs` (`find_best_permutation`, `SearchTables`).
+  - `bounds.rs` ← `src/cshm/bounds.rs`.
+  - `linalg.rs` ← `src/cshm/linalg.rs` (Kabsch: `correlation_matrix`, `optimal_rotation`,
+    `shape_measure`, `nuclear_norm`).
+  - `automorphism.rs` ← `src/cshm/automorphism.rs`. Keep its `#[cfg(test)]` gate; 19a lifts it.
+  - `assignment.rs` ← `hungarian`, `sq_dist_cost` and `best_permutation` from
+    `src/csom/assignment.rs`. They match two point sets, like the rest of the module.
+  - `mod.rs`: module declarations only. Keep file names so `git log --follow` works.
+  - `tests.rs`: the unit tests that exercise only moved functions (B&B vs brute force,
+    automorphisms, Kabsch recovery, Hungarian). Grep each test's calls before moving it. Tests
+    that go through `calc_cshm`, `lookup` or `calc_csom` stay where they are.
+- **Elsewhere** (the rest of P0.3):
+  - `src/labels.rs` ← `csom::prepare::strip_label`, `strip_all_labels` and
+    `csom::assignment::group_by_label` (already a `BTreeMap`, C3). `split_by_atoms`,
+    `assign_group` and `best_permutation_multiple_atoms` stay in `csom::assignment`, which then
+    imports from `matching` and `labels`.
+  - `src/sampling.rs` ← `csom::seeding::fibonacci_hemisphere`. `seed_rotation_vectors` and
+    `in_plane_period` take `SymmetryOperation`s and stay in `csom` until `csm` Phase 7 needs
+    them.
+- `cshm` keeps `mod.rs` (`run`, `calc_cshm`, `ideal_structure`), `lookup.rs`, `types.rs`,
+  `test_utils.rs` and its remaining tests, and imports the search from `crate::matching`. Drop
+  the `pub(crate) use permutations::find_best_permutation` re-export.
+- Visibility: the narrowest that compiles, `pub(crate)` at most. No signature or logic changes.
+- **Acceptance**:
+  - `tests/output.rs` passes without `UPDATE_EXPECTED` (all four goldens byte-identical).
+  - `cargo test` runs the same number of tests before and after; give both counts in the PR.
+  - CI gates as in E2 (`-D warnings`, clippy, fmt). `cargo build --release` timing of
+    `csom tests/FeHS.xyz -p Oh D4h` still ≈ 0.22 s.
+  - Old paths updated: the README code map, SHIPPED.md (B-, C- and E8 entries citing
+    `src/cshm/*.rs`), the D6 and E3 rows above, and CSM_PLAN.md §4.3.
+- No docs-site change: no flag, default or output changes. When D13 lands, delete it here, add
+  a SHIPPED.md entry under Simplification, and mark P0.3 done in CSM_PLAN.md.
+- One PR, two commits: the `cshm` search move, then the `csom` moves.
 
 ## Measures
 
@@ -272,7 +318,7 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       2. *Per seed*: B&B (`find_best_permutation`) of the problem against v(θ_seed) gives P0 in the
          family's vertex order. Refit P0 composed with each automorphism of v(θ_seed), and drop
          duplicates modulo H: about |Aut|/|H| fits (3 for OC-6 → D4h, 4 for → D3d, 6 for → D2d).
-         The automorphisms come from `cshm::automorphism::find_automorphisms`, which is currently
+         The automorphisms come from `matching::automorphism::find_automorphisms` (D13), which is
          `#[cfg(test)]` and must be un-gated.
       3. *Fixed-permutation fit*: alternate Kabsch (improper allowed, as in `cshm`) and the θ solve,
          with B re-centred so the translation stays optimal. This takes 4–5 iterations to 1e-14 on
@@ -286,7 +332,8 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
          - The pipeline equals brute force over all permutations on the CN ≤ 7 fixtures.
 
       From CN 12 up, every B&B call in steps 2 and 4 follows item 21's `auto` rule: belt matching
-      plus the capped B&B certificate, instead of the plain `find_best_permutation`.
+      plus the capped B&B certificate, instead of the plain `find_best_permutation`. Call
+      `matching::match_shape` (21c) rather than re-implementing the CN rule.
     - **Path families** are nonlinear, with one variable t:
       - Bailar, OC-6 ↔ TPR-6 along D3. This is Polynator's bailar_twist[dynamic]: vertices on the
         unit sphere, twist t, h² = (¼ + ½cos t)/(1¼ + ½cos t).
@@ -352,8 +399,8 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
     - **Phases**:
       - 19a, linear-family core in `src/dshm/`: orbit builder, fixed-P fit with both centre modes,
         and the seed/coset/re-assign driver, with the OC-6 and TPR-6 families and the fixtures
-        above. Shared `cshm` pieces (`find_best_permutation`, `find_automorphisms`, `linalg`) are
-        reused, not copied. `cshm`, `csom` and `odis` output must stay byte-identical.
+        above. Shared `matching` pieces (D13: `find_best_permutation`, `find_automorphisms`,
+        `linalg`) are reused, not copied. `cshm`, `csom` and `odis` output must stay byte-identical.
       - 19b, the YAML library for CN 4–8, plus the `dshm` subcommand and its CSV/xyz writers.
       - 19c, path families, together with item 1.
       - 19d, auto-derived trees: enumerate the non-conjugate subgroup embeddings of Aut(parent)
@@ -446,8 +493,8 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
         +0.75) are of these two kinds.
     - **CLI** (decided): `cshm -m/--match <auto|exact|belt|no-perm>`, default `auto`. Model it on
       `csom`'s `-m/--mode`: a `#[derive(Debug, Clone, clap::ValueEnum)] pub enum MatchingMode {
-      Auto, Exact, Belt, NoPerm }` (clap spells `NoPerm` as `no-perm`; next to `CShMResult` in
-      `src/cshm/types.rs`), declared in `CshmArgs` as
+      Auto, Exact, Belt, NoPerm }` (clap spells `NoPerm` as `no-perm`; in `src/matching/mod.rs`,
+      so `dshm` reuses it), declared in `CshmArgs` as
       `#[arg(short = 'm', long = "match", value_enum, default_value = "auto")]`, as `CenteringMode`
       is in `src/cli.rs` and `CsomArgs`. `-m` is still free in `cshm`.
       - `auto`, the default: `exact` when CN < 12, `belt` when CN ≥ 12. CN is the number of
@@ -474,16 +521,17 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       change it.
 
       Keep the mode, the budget and the belt knobs (200 scan directions, keep 8, repair 3) in one
-      `CshmSettings` with a `Default` impl, with `cli.rs` reading its `default_value_t`s from it
-      (B10 pattern). Output:
+      `MatchSettings` in `src/matching/` with a `Default` impl, with `cli.rs` reading its
+      `default_value_t`s from it (B10 pattern). `CshmSettings` holds a `MatchSettings`, as
+      `DshmSettings` will. Output:
       - a header line naming the mode used (e.g. `Matching: auto (belt, CN 24)`);
       - unproven values printed with a marker (`8.172*`) and a footnote line under the table
         (for `no-perm`, the footnote says the input order was used as given);
       - an `exact` column in the CSV.
 
       Never print an unproven value without its marker (README promise).
-    - **Code**:
-      - `src/cshm/belts.rs`: `ReferenceBelts { axis, layers, azimuths }` built once per
+    - **Code** (all in `src/matching/` from D13, except `CShMResult` and the CLI):
+      - `belts.rs`: `ReferenceBelts { axis, layers, azimuths }` built once per
         `ReferenceShape`, and `belt_match(problem, reference, has_centre, &settings) -> (s, perm,
         rot)`.
       - `permutations.rs`: `find_best_permutation` takes an optional incumbent and node budget
@@ -493,8 +541,10 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
         both sets as `find_best_permutation` does and returns the same tuple (S, identity
         permutation, reconstructed shape, rotation), reusing `correlation_matrix`,
         `optimal_rotation` and `shape_measure`, so `calc_cshm` and `--ideal` need no special case.
-      - Scan directions reuse `csom::seeding::fibonacci_hemisphere`, after it moves to a neutral
-        module (`CSM_PLAN.md` P0.3).
+      - `mod.rs`: `match_shape(reference, problem, has_centre, &MatchSettings)`, the one entry
+        point. It resolves `auto` by CN, runs the chosen mode, and returns S, permutation,
+        reconstructed shape, rotation and `exact`. `calc_cshm` and `dshm` call only this.
+      - Scan directions reuse `sampling::fibonacci_hemisphere` (moved there by D13).
     - **Tests** (no wall-clock asserts, E3):
       - Reference belts give the layer sizes in the `layers` column of `tests/belt_reference.csv`.
       - On every `tests/belt/*.xyz` structure against its own shape, belt S equals the certified
@@ -514,15 +564,15 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
         the same vertices shuffled give S > 0 under `no-perm` and 0 under `exact`; on
         `tests/FeHS.xyz`, every shape's `no-perm` S is ≥ its `exact` S − 5e-4, with the marker
         printed and `exact = false` in the CSV.
-    - **Phases** (one PR each; CI gates as in E2; `csom` and `odis` output byte-identical
-      throughout):
-      - 21a: `src/cshm/belts.rs` — `ReferenceBelts` and `belt_match` (steps 1–5) as a library
+    - **Phases** (one PR each, after D13; CI gates as in E2; `csom` and `odis` output
+      byte-identical throughout):
+      - 21a: `src/matching/belts.rs` — `ReferenceBelts` and `belt_match` (steps 1–5) as a library
         function with its tests. No CLI change.
       - 21b: certificate (step 6). `find_best_permutation` takes an optional incumbent and node
         budget, and `CShMResult` gains `exact`. With no incumbent and no budget, results are
         unchanged.
       - 21c: `-m/--match` (including `no-perm` and `score_fixed_order`), `--nodes`,
-        `CshmSettings`, the output marker, the CSV column, a docs
+        `MatchSettings`, `match_shape`, `CshmSettings`, the output marker, the CSV column, a docs
         section in `content/Modules/cshm.md` ("The `--match` modes"), and new output patterns in `.gitignore` if any (E7).
     - **Not adopted from Polynator**: hand-written belts per model (derived automatically here);
       the q2 angular estimate (exact scoring is cheap); strategies 2 and 3 for prolate and oblate
