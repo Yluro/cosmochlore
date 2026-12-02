@@ -1,6 +1,6 @@
-use crate::csom::assignment::group_by_label;
 use crate::csom::types::Centering;
 use crate::geometry::{center_by_centroid, center_by_coordinate, center_by_first_point, normalise};
+use crate::labels::{group_by_label, strip_label};
 use crate::xyz::Structure;
 use nalgebra::Vector3;
 
@@ -47,23 +47,4 @@ pub(crate) fn prepare_csom_structure(
         scaling_factor,
         original_centroid,
     )
-}
-
-pub(crate) fn strip_label(label: &str) -> String {
-    let end = label
-        .char_indices()
-        .nth(
-            if label.chars().nth(1).is_some_and(|c| c.is_ascii_lowercase()) {
-                2
-            } else {
-                1
-            },
-        )
-        .map_or(label.len(), |(i, _)| i);
-
-    label[..end].to_string()
-}
-
-pub(crate) fn strip_all_labels(labels: &[String]) -> Vec<String> {
-    labels.iter().map(|l| strip_label(l)).collect()
 }

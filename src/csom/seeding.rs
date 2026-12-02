@@ -20,32 +20,9 @@
 //! Every seed is then refined by `optimize::refine_axis_from_seed`.
 
 use crate::data::pgs::{SymmetryOperation, to_matrix3};
+use crate::sampling::fibonacci_hemisphere;
 use nalgebra::{Matrix3, Rotation3, Vector3};
-use std::f64::consts::{PI, TAU};
-
-/// Spreads `n` unit vectors evenly over the upper hemisphere (z >= 0) with a Fibonacci
-/// lattice. Each one is a candidate direction for the structure's principal symmetry axis.
-///
-/// Returns `n` candidate z-axes as Vec<Vector3<f64>>
-pub(crate) fn fibonacci_hemisphere(n: usize) -> Vec<Vector3<f64>> {
-    if n == 0 {
-        return vec![Vector3::z()];
-    }
-
-    let golden_angle: f64 = PI * (3.0 - 5.0f64.sqrt());
-
-    (0..n)
-        .map(|i| {
-            // z runs from 1 (the pole) down to 1/n, stopping short of the equator, where a
-            // sample and its antipode would seed the same axis twice.
-            let z = 1.0 - i as f64 / n as f64;
-            let r = (1.0 - z * z).sqrt();
-            let theta = golden_angle * i as f64;
-
-            Vector3::new(r * theta.cos(), r * theta.sin(), z)
-        })
-        .collect()
-}
+use std::f64::consts::TAU;
 
 /// In-plane period of a point group: the smallest spin about `z` that maps its operations
 /// onto themselves by conjugation. Orientations of a structure that differ by this spin score
