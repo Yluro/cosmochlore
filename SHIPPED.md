@@ -30,7 +30,7 @@ moved them, so grep before trusting one.
   groups, operations) and has none. Replaced the RFC 4180 `csv_field` escaping. A new text
   field from user input must go through the same check. `src/xyz.rs`, `src/yaml.rs`
 - **A9** — the central atom is pinned in the permutation search (8.7× speedup). Any change to
-  `src/cshm/permutations.rs` must keep the centre pinned; see E8 for what unpinning hid.
+  `src/matching/permutations.rs` must keep the centre pinned; see E8 for what unpinning hid.
 - **E8** — `tests/ebcT-6.yaml` had its `centre` and fourth vertex swapped. Fixed in the fixture and
   the README yaml example. Expected: README inline structure → 14.335, `tests/FeHS.xyz` → 14.277.
   A mis-specified (swapped) shape scores 35.8 with the centre pinned.
@@ -54,12 +54,12 @@ moved them, so grep before trusting one.
 ## Performance
 
 - **C1** — cost evals use pre-stripped `CsomStructure::labels`. `src/csom/deviation.rs`
-- **C2** — element grouping precomputed once in `CsomStructure::groups`. `src/csom/prepare.rs`, `src/csom/assignment.rs`
+- **C2** — element grouping precomputed once in `CsomStructure::groups`. `src/csom/prepare.rs`, `src/labels.rs`
 - **C6** — `--tol` (default 1e-6) wired to `NelderMead::with_sd_tolerance`; default `--iterations`
   1000 → 200; starting simplex edge 0.001 → 0.1. Gave the 3.86 s → 0.22 s baseline with identical
   values. `src/csom/optimize.rs`, `src/cli.rs`
-- **C10** — closed-form 3×3 eigenvalues (Smith 1961). `src/cshm/linalg.rs`
-- **C11** — norms and suffix sums precomputed for the B&B bound. `src/cshm/bounds.rs`
+- **C10** — closed-form 3×3 eigenvalues (Smith 1961). `src/matching/linalg.rs`
+- **C11** — norms and suffix sums precomputed for the B&B bound. `src/matching/bounds.rs`
 - **C15** — `point_group_dev` (hot loop) allocates no `String` per call. One
   `score_operation(points, .., &(name, matrix)) -> CsomOperationResult` serves both the search
   (which keeps `.deviation`) and the breakdown (`point_group_operation_deviations`, only with
@@ -179,6 +179,16 @@ moved them, so grep before trusting one.
     re-includes `tests/expected/**` and `.gitattributes` pins it to LF. Goldens are not
     `export-ignore`d, so `cargo test` works from a source archive. ~20 s in debug: keep CN ≥ 12
     cases out (La03 `-n` alone took minutes).
+- **D13** — shape matching moved out of `cshm` and `csom` so `dshm` and `csm` can share it.
+  `src/matching/`: `permutations.rs`, `bounds.rs`, `linalg.rs`, `automorphism.rs` (still
+  `#[cfg(test)]`) from `cshm`, and `assignment.rs` (`hungarian`, `best_permutation`) from `csom`;
+  the tests of those functions, with the brute-force helpers, are in `src/matching/tests.rs`.
+  `src/labels.rs`: `strip_label`, `strip_all_labels`, `group_by_label` (with `split_by_atoms`,
+  which it needs). `src/sampling.rs`: `fibonacci_hemisphere`. `cshm` keeps `run`, `calc_cshm`,
+  `lookup`, `types` and the structure test helpers; `csom::assignment` keeps the label-group
+  matching. Pure moves: 75 unit and 4 golden tests before and after, goldens byte-identical,
+  `csom tests/FeHS.xyz -p Oh D4h` still Oh 5.380 / D4h 5.611 at the same speed as `master`.
+  New matching code (measure 21 belts, `match_shape`) goes in `src/matching/`.
 
 ## Build, tests, CI
 
@@ -244,4 +254,4 @@ Arbitrary centre position via `--center`. Multi-frame xyz and `--cn` are still o
   must keep every global minimum the full 20-seed refinement finds. `src/csom/optimize.rs`
 - **C9 / C13** — automorphism dedup was removed outright.
 - **E4** — `tests/FeCl6_table.csv` and `FeCl6_ideal.xyz` deleted (`7354442`). The SHAPE 2.1 values
-  are pinned inline in `src/cshm/tests.rs` (water 0.035/33.342, Eu7 2.109/2.630/7.288).
+  are pinned inline in `src/matching/tests.rs` (Eu7 2.109/2.630/7.288).

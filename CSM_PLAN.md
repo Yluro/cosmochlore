@@ -267,18 +267,17 @@ src/csm/
 
 ### 4.3 Shared code (reuse, do not duplicate)
 
-Do these refactors in a separate PR first (P0.3, done as `PLAN.md` D13, which also moves
-`cshm`'s search into `src/matching/`). All existing outputs must stay byte-identical.
+P0.3 (D13 in SHIPPED.md) did the moves below, and moved `cshm`'s search into `src/matching/`.
 
 | Existing item | Use in csm | Action |
 |---|---|---|
 | `xyz::parse_xyz`, `resolve_center`, `Structure::atoms()` | input | reuse as is |
 | `geometry::center_by_centroid`, `normalise`, `rotation_matrix_from_vector` | centring, tests | reuse. Beware `PLAN.md` B8: `rotation_matrix` transposes, `rotation_matrix_from_vector` does not |
-| `csom::prepare::strip_label`, `csom::assignment::group_by_label` | label classes | move to `src/labels.rs` (D13). Grouping is already a `BTreeMap` (`PLAN.md` C3, shipped) |
-| `csom::assignment::hungarian` | approx mode | move to `src/matching/assignment.rs` (D13) |
-| `csom::seeding::fibonacci_hemisphere` | approx seeds | move to `src/sampling.rs` (D13) |
+| `labels::strip_label`, `labels::group_by_label` | label classes | reuse. Grouping is a `BTreeMap` (C3) |
+| `matching::assignment::hungarian` | approx mode | reuse |
+| `sampling::fibonacci_hemisphere` | approx seeds | reuse |
 | `csom::seeding::seed_rotation_vectors`, `in_plane_period` | Phase 7 | move to `src/sampling.rs` when Phase 7 needs them |
-| `matching::linalg::symmetric_eigenvalues_3x3` (in `cshm::linalg` until D13) | optional fast eigenvalues | eigenvectors are needed too; nalgebra `SymmetricEigen` is fine for 3×3 |
+| `matching::linalg::symmetric_eigenvalues_3x3` | optional fast eigenvalues | eigenvectors are needed too; nalgebra `SymmetricEigen` is fine for 3×3 |
 | `data::elements::covalent_radius` | connectivity | reuse |
 | `data::pgs::get_pointgroup` | Phase 7 | reuse |
 | `data::standard_shapes` | zero-measure tests | reuse in tests |
@@ -316,8 +315,7 @@ Do these refactors in a separate PR first (P0.3, done as `PLAN.md` D13, which al
   cosymlib `tests/test_symgroup.py` (MIT; credit it). It has no central atom, so run it with
   `-n`. Pinned values: C5 = 0.8247502, C2 = 0.0, C3 = 33.482451. Also pin the nearest C5
   structure listed in that test.
-- `OPEN` **P0.3 Shared-code moves** (§4.3): done as `PLAN.md` D13, one PR with byte-identical
-  output checks for `cshm`, `csom`, `odis` and `gidx` (`tests/output.rs`).
+- `DONE` **P0.3 Shared-code moves** (§4.3): shipped as D13 (SHIPPED.md), outputs byte-identical.
 
 **Acceptance:** the fixtures are committed; the refactor PR shows identical outputs; CI is green.
 

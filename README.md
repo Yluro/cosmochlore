@@ -53,13 +53,17 @@ src/
     table.rs         Table / Row / Width: terminal tables
     csv.rs           CSV writer (stopgap: rows listed by hand)
     cshm.rs ...      one file per subcommand: its tables, CSVs, XYZ and MOL2 files
-  cshm/
-    mod.rs           run, calc_cshm
+  labels.rs          element labels: stripping atom names, grouping atoms by element
+  sampling.rs        Fibonacci-hemisphere directions
+  matching/
     permutations.rs  branch-and-bound search for the best vertex pairing
     bounds.rs        lower bounds that prune the search
     linalg.rs        correlation matrix, SVD rotation, S value
-    shape_lookup.rs  built-in shapes by vertex count and index, user-shape checks
     automorphism.rs  shape automorphisms (test-only for now)
+    assignment.rs    Hungarian algorithm
+  cshm/
+    mod.rs           run, calc_cshm
+    lookup.rs        built-in shapes by vertex count and index, user-shape checks
     types.rs         CShMResult (ideal polyhedron with --ideal)
   csom/
     mod.rs           run, calc_csom
@@ -67,7 +71,7 @@ src/
     seeding.rs       Fibonacci-hemisphere axis seeds and in-plane spins
     optimize.rs      Nelder-Mead refinement of each seed
     deviation.rs     per-operation and per-group deviations
-    assignment.rs    Hungarian algorithm, matching within label groups
+    assignment.rs    matching within label groups
     types.rs         settings, results, CsomError
   odis/              mod.rs (run, OdisResult, OdisRun), calc.rs (parameters)
   gidx/              mod.rs (run, GidxResult), calc/tau{4,5,6,8}.rs

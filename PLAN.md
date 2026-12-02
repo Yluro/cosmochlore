@@ -12,11 +12,10 @@ Line references drift; grep before trusting one.
 2. **Measure 1** — minimal-distortion paths / shape maps.
 3. **Measure 16** (rest), then **14** (retires the all-47 default), then **13**.
 4. **Measures 17–18** — ADPs and the TDPS library. 17 step 1 and 18 first; they need no sampling.
-5. **D13** — move the shape-matching search to `src/matching/` (with CSM_PLAN.md P0.3). Pure
-   moves, all output byte-identical. Do it before 19a and 21a, which build on it.
-6. **Measure 19** — dynamic shapes: 19a with the FeHS fixtures, then 19b and item 20. Only needs
-   D13 and the existing B&B, so it can move ahead of steps 1–4. Do 19c with measure 1; 19d last.
-7. **Measure 21** — 21a → 21b → 21c, before any `dshm` family at CN ≥ 12. Touches only
+5. **Measure 19** — dynamic shapes: 19a with the FeHS fixtures, then 19b and item 20. Only needs
+   the existing B&B in `src/matching/`, so it can move ahead of steps 1–4. Do 19c with measure 1;
+   19d last.
+6. **Measure 21** — 21a → 21b → 21c, before any `dshm` family at CN ≥ 12. Touches only
    `matching` and `cshm`; `--match exact` keeps today's output.
 
 ## Open fixes
@@ -32,9 +31,8 @@ Line references drift; grep before trusting one.
 | D2 | Dead `points` array built only to construct `vectors` | `src/odis/calc.rs` |
 | D6 | `find_best_permutation`'s rotation return unused | `src/cshm/mod.rs` |
 | D12 | Merge `csom`'s refinement flags (`-s`, `-i`, `-T`) into one (details below) | `src/cli.rs` |
-| D13 | Shape matching lives in `cshm` but `dshm`, `csom` and `csm` need it (details below) | `src/matching/` |
 | E1 | No `lib.rs`, so no integration tests | — |
-| E3 | `bnb_is_faster_than_bf` asserts on wall-clock time | `src/cshm/tests.rs` |
+| E3 | `bnb_is_faster_than_bf` asserts on wall-clock time | `src/matching/tests.rs` |
 
 ### D12 — one flag for the csom refinement knobs
 
@@ -49,49 +47,6 @@ Line references drift; grep before trusting one.
 - `settings()` builds `search` from the one flag; `OptimiserSettings::default()` stays the
   single source of the defaults.
 - Output with the defaults is unchanged (`tests/output.rs`). Docs: the `csom` options table.
-
-### D13 — a shared `matching` module
-
-`cshm`'s permutation search is about to gain belt matching, a certificate and a no-perm mode
-(measure 21), and `dshm` (measure 19) calls the same search for every seed. `csom` and `csm`
-match atoms with the Hungarian algorithm. Move all of it out of `cshm` and `csom` into
-`src/matching/` (decided name), so no module imports another module's internals. This item also
-does CSM_PLAN.md P0.3, the other shared-code moves `csm` needs.
-
-- **`src/matching/`**, declared `mod matching;` in `main.rs` in alphabetical order:
-  - `permutations.rs` ← `src/cshm/permutations.rs` (`find_best_permutation`, `SearchTables`).
-  - `bounds.rs` ← `src/cshm/bounds.rs`.
-  - `linalg.rs` ← `src/cshm/linalg.rs` (Kabsch: `correlation_matrix`, `optimal_rotation`,
-    `shape_measure`, `nuclear_norm`).
-  - `automorphism.rs` ← `src/cshm/automorphism.rs`. Keep its `#[cfg(test)]` gate; 19a lifts it.
-  - `assignment.rs` ← `hungarian`, `sq_dist_cost` and `best_permutation` from
-    `src/csom/assignment.rs`. They match two point sets, like the rest of the module.
-  - `mod.rs`: module declarations only. Keep file names so `git log --follow` works.
-  - `tests.rs`: the unit tests that exercise only moved functions (B&B vs brute force,
-    automorphisms, Kabsch recovery, Hungarian). Grep each test's calls before moving it. Tests
-    that go through `calc_cshm`, `lookup` or `calc_csom` stay where they are.
-- **Elsewhere** (the rest of P0.3):
-  - `src/labels.rs` ← `csom::prepare::strip_label`, `strip_all_labels` and
-    `csom::assignment::group_by_label` (already a `BTreeMap`, C3). `split_by_atoms`,
-    `assign_group` and `best_permutation_multiple_atoms` stay in `csom::assignment`, which then
-    imports from `matching` and `labels`.
-  - `src/sampling.rs` ← `csom::seeding::fibonacci_hemisphere`. `seed_rotation_vectors` and
-    `in_plane_period` take `SymmetryOperation`s and stay in `csom` until `csm` Phase 7 needs
-    them.
-- `cshm` keeps `mod.rs` (`run`, `calc_cshm`, `ideal_structure`), `lookup.rs`, `types.rs`,
-  `test_utils.rs` and its remaining tests, and imports the search from `crate::matching`. Drop
-  the `pub(crate) use permutations::find_best_permutation` re-export.
-- Visibility: the narrowest that compiles, `pub(crate)` at most. No signature or logic changes.
-- **Acceptance**:
-  - `tests/output.rs` passes without `UPDATE_EXPECTED` (all four goldens byte-identical).
-  - `cargo test` runs the same number of tests before and after; give both counts in the PR.
-  - CI gates as in E2 (`-D warnings`, clippy, fmt). `cargo build --release` timing of
-    `csom tests/FeHS.xyz -p Oh D4h` still ≈ 0.22 s.
-  - Old paths updated: the README code map, SHIPPED.md (B-, C- and E8 entries citing
-    `src/cshm/*.rs`), the D6 and E3 rows above, and CSM_PLAN.md §4.3.
-- No docs-site change: no flag, default or output changes. When D13 lands, delete it here, add
-  a SHIPPED.md entry under Simplification, and mark P0.3 done in CSM_PLAN.md.
-- One PR, two commits: the `cshm` search move, then the `csom` moves.
 
 ## Measures
 
@@ -530,7 +485,7 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       - an `exact` column in the CSV.
 
       Never print an unproven value without its marker (README promise).
-    - **Code** (all in `src/matching/` from D13, except `CShMResult` and the CLI):
+    - **Code** (all in `src/matching/`, except `CShMResult` and the CLI):
       - `belts.rs`: `ReferenceBelts { axis, layers, azimuths }` built once per
         `ReferenceShape`, and `belt_match(problem, reference, has_centre, &settings) -> (s, perm,
         rot)`.
@@ -564,7 +519,7 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
         the same vertices shuffled give S > 0 under `no-perm` and 0 under `exact`; on
         `tests/FeHS.xyz`, every shape's `no-perm` S is ≥ its `exact` S − 5e-4, with the marker
         printed and `exact = false` in the CSV.
-    - **Phases** (one PR each, after D13; CI gates as in E2; `csom` and `odis` output
+    - **Phases** (one PR each; CI gates as in E2; `csom` and `odis` output
       byte-identical throughout):
       - 21a: `src/matching/belts.rs` — `ReferenceBelts` and `belt_match` (steps 1–5) as a library
         function with its tests. No CLI change.
