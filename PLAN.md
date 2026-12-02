@@ -577,6 +577,29 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
     - **Not adopted from Polynator**: hand-written belts per model (derived automatically here);
       the q2 angular estimate (exact scoring is cheap); strategies 2 and 3 for prolate and oblate
       models, which built-in shapes above CN 12 do not need.
+    - **Tried and dropped: projection matching** (decided; don't retry it as a replacement for
+      belts). The idea was a continuous version of the belts: for a direction d, rank the problem
+      ligands by their projection on d (unit vectors from the centroid) and the reference
+      vertices along a direction d′, pair rank k with rank k, and score the pairing exactly.
+      - *How it was tested*: a numpy prototype ran 200 or 400 Fibonacci directions on the full
+        sphere on both sides, all (d, d′) pairs, batched 3×3 SVDs, kept the 8 best pairings and
+        swap-repaired the best 3, as step 5 does. A variant re-ranked along aligned pairs
+        (d, R·d), with R the Kabsch rotation of the best pairing. It ran on every row of
+        `tests/belt_reference.csv`.
+      - *Where it failed*: above CN 24, the only range where a heuristic is needed. On the 8 %
+        structures, TCOC-48 gave S 5.01 (optimum 1.82) and TIC-60 7.06 (optimum 2.40). The best
+        starting pairing was S ≈ 47–55, no better than random, and swap repair stalls far from
+        the optimum. The aligned re-ranking changed nothing: a rotation fitted to a near-random
+        pairing carries no information. Cause: a projection only gives a point's height, and
+        these shapes are stacks of 5–10-vertex rings, so within a ring the pairing is random.
+        Ordering a ring by azimuth fixes that, which is belt matching again.
+      - *Speed*: no gain. Python times per shape, belt vs projection: TCU-24 0.09 vs 0.10 s,
+        TCOC-48 0.40 vs 0.41 s, TIC-60 0.64 vs 1.03 s. Belt time includes the axis search
+        (0.03–0.24 s), which is cacheable per shape.
+      - Overall it found 80 of 116 optima (400 directions) against 82 for belts. It beat belts
+        only at CN ≤ 12 (72 vs 70, mostly the low-symmetry references belts miss), where the
+        exact B&B is cheap anyway. It is simpler code (about 60 lines of Python against 110), but
+        that doesn't matter when it fails exactly where it is needed.
 
 
 ### Tier 3 — larger, highest scientific return
