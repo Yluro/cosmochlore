@@ -1,7 +1,7 @@
 """
 Visualise how the csom symmetry-axis search seeds one point group versus another.
 
-Reproduces src/csom/seeding.rs in numpy, reading the point-group tables straight from
+Reproduces src/csom/seeding.rs and src/sampling.rs in numpy, reading the point-group tables straight from
 src/data/pgs.rs, and draws one panel per group. Every group shares the same `--seeds`
 candidate axes (black dots: the Fibonacci hemisphere, each carried onto z); what changes
 from group to group is the in-plane spin about that axis:
