@@ -1,9 +1,9 @@
 //! AUTOMORPHISM FINDING FOR REFERENCE SHAPES
 use nalgebra::{Matrix3, Vector3};
 
-use crate::cshm::bounds::*;
-use crate::cshm::linalg::*;
-use crate::cshm::permutations::SearchTables;
+use crate::matching::bounds::*;
+use crate::matching::linalg::*;
+use crate::matching::permutations::SearchTables;
 
 /// Finds a Reference Shape's Automorphisms.
 /// Expects centered and normalised Shapes.

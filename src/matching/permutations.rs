@@ -1,8 +1,8 @@
 //! MAIN FUNCTIONS OF CSHM, OPTIMAL PERMUTATION FINDING FOR A REFERENCE SHAPE GIVEN A NON-ALIGNED PROBLEM SHAPE.
 
-use crate::cshm::bounds::*;
-use crate::cshm::linalg::*;
 use crate::geometry::center_and_normalise;
+use crate::matching::bounds::*;
+use crate::matching::linalg::*;
 use nalgebra::{Matrix3, Vector3};
 
 /// The two centred, normalised point sets and the tables
