@@ -1,11 +1,4 @@
-pub mod linalg;
-// Only consumer is tests::bnb_automorphisms_matches_naive; the CShM search itself
-// prunes by bounds, not by automorphisms.
-#[cfg(test)]
-pub mod automorphism;
-pub mod bounds;
 pub mod lookup;
-pub mod permutations;
 #[cfg(test)]
 pub mod test_utils;
 #[cfg(test)]
@@ -15,11 +8,11 @@ pub(crate) mod types;
 use crate::cli::CshmArgs;
 use crate::data::standard_shapes::ReferenceShape;
 use crate::error::Error;
+use crate::matching::permutations::find_best_permutation;
 use crate::xyz::Structure;
 use crate::{xyz, yaml};
 use lookup::{check_vertex_count, resolve_shapes};
 use nalgebra::Vector3;
-pub(crate) use permutations::find_best_permutation;
 use types::CShMResult;
 
 pub fn calc_cshm(
