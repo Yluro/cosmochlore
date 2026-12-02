@@ -5,8 +5,11 @@ mod data;
 mod error;
 pub mod geometry;
 mod gidx;
+mod labels;
+mod matching;
 mod odis;
 mod out;
+mod sampling;
 mod xyz;
 mod yaml;
 
