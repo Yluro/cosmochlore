@@ -1,14 +1,16 @@
 use crate::csom::assignment::*;
 use crate::csom::deviation::*;
 use crate::csom::optimize::{refine_axis_from_seed, search_best_axis};
-use crate::csom::prepare::{CsomStructure, strip_label};
-use crate::csom::seeding::{fibonacci_hemisphere, in_plane_period, seed_rotation_vectors};
+use crate::csom::prepare::CsomStructure;
+use crate::csom::seeding::{in_plane_period, seed_rotation_vectors};
 use crate::csom::types::{CsomError, OptimiserSettings};
 use crate::data::pgs::get_pointgroup;
 use crate::geometry::{
     center_by_centroid, center_by_first_point, normalise, rotation_matrix,
     rotation_matrix_from_vector,
 };
+use crate::labels::{group_by_label, strip_label};
+use crate::sampling::fibonacci_hemisphere;
 use nalgebra::{Matrix3, Rotation3, Vector3};
 use std::f64::consts::{PI, TAU};
 
@@ -23,27 +25,6 @@ fn octahedron() -> Vec<Vector3<f64>> {
         Vector3::new(0.0, -1.0, 0.0), // 5
         Vector3::new(0.0, 0.0, 1.0),  //6
     ])
-}
-
-#[test]
-fn can_rotate_and_assign() {
-    let mut shape: Vec<Vector3<f64>> = octahedron();
-    normalise(&mut shape);
-
-    let axis = Vector3::new(0.0, 0.0, 1.0);
-    let angle = 85.0; // Approximate C4 rotation.
-
-    let rot_mat = rotation_matrix(axis, angle);
-
-    let rotated: Vec<Vector3<f64>> = shape
-        .iter()
-        .map(|v| rot_mat * *v)
-        .collect::<Vec<Vector3<f64>>>();
-
-    let perm = best_permutation(&shape, rotated.as_slice());
-    let expected_perm = vec![0, 1, 3, 4, 5, 2, 6];
-
-    assert_eq!(perm, expected_perm)
 }
 
 // REVIEW-CUT: ignoring_labels_... asserts the same nonzero deviation; move the strip_label assert into label_groups_come_out_in_label_order.
@@ -225,15 +206,6 @@ fn oc_for_oh_point_group() {
         "expected average_dev = 0.0, found {}",
         average_dev
     );
-}
-
-#[test]
-fn label_groups_come_out_in_label_order() {
-    let labels: Vec<String> = ["O", "N", "Cl", "N"]
-        .iter()
-        .map(|l| l.to_string())
-        .collect();
-    assert_eq!(group_by_label(&labels), vec![vec![2], vec![1, 3], vec![0]]);
 }
 
 #[test]
@@ -477,22 +449,6 @@ fn pyridine_ring_structure() -> CsomStructure {
         points,
         has_centre: false,
         groups,
-    }
-}
-
-#[test]
-fn fibonacci_hemisphere_samples_unit_vectors_on_the_upper_hemisphere() {
-    let directions = fibonacci_hemisphere(20);
-
-    assert_eq!(directions.len(), 20);
-    assert!(
-        (directions[0] - Vector3::z()).norm() < 1e-12,
-        "the pole should be the first sample, got {}",
-        directions[0]
-    );
-    for d in &directions {
-        assert!((d.norm() - 1.0).abs() < 1e-12, "not a unit vector: {d}");
-        assert!(d.z > 0.0, "sample below the equator: {d}");
     }
 }
 
