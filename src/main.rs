@@ -21,12 +21,14 @@ use std::time::Instant;
 fn main() {
     let start = Instant::now();
     let cli = Cli::parse();
-    out::banner(cli.silent);
+    // `license` prints only the licence text.
+    let quiet = cli.silent || matches!(cli.command, Command::License(_));
+    out::banner(quiet);
     if let Err(err) = dispatch(cli.command, cli.silent) {
         eprintln!("Error: {err}");
         std::process::exit(1);
     }
-    out::finished(start.elapsed(), cli.silent);
+    out::finished(start.elapsed(), quiet);
 }
 
 /// Runs one subcommand and hands its result to `out`.
@@ -36,5 +38,6 @@ fn dispatch(command: Command, silent: bool) -> Result<(), Error> {
         Command::Csom(args) => Ok(out::csom(&csom::run(&args)?, &args, silent)?),
         Command::Odis(args) => Ok(out::odis(&odis::run(&args)?, &args, silent)?),
         Command::Gidx(args) => Ok(out::gidx(&gidx::run(&args)?, &args, silent)?),
+        Command::License(args) => Ok(out::license(&args, silent)?),
     }
 }
