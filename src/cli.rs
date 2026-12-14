@@ -32,6 +32,8 @@ pub enum Command {
     Odis(OdisArgs),
     /// Geometry Indices for four-, five-, six- and eight-coordinate centres (tau4, tau4', tau5, tau6, tau6', tau8, tau8')
     Gidx(GidxArgs),
+    /// Print the GPL-3.0 terms and conditions, or only its warranty disclaimer (w)
+    License(LicenseArgs),
 }
 
 #[derive(Args, Debug)]
@@ -196,6 +198,20 @@ pub struct OdisArgs {
     /// Write the output table to a .csv file.
     #[arg(short = 't', long = "table")]
     pub table: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct LicenseArgs {
+    /// Part of the licence to print. terms and conditions (sections 0-17) when omitted.
+    #[arg(value_enum)]
+    pub part: Option<LicensePart>,
+}
+
+/// `license w`, the GPL's `show w`; a bare `license` is its `show c`.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum LicensePart {
+    /// Disclaimer of warranty and limitation of liability (sections 15-17).
+    W,
 }
 
 #[derive(Args, Debug)]
