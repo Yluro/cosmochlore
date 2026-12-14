@@ -163,6 +163,12 @@ fn odis() {
     );
 }
 
+/// The warranty part of the licence.
+#[test]
+fn license() {
+    check("license_w", &[], &["license", "w"]);
+}
+
 /// One run per coordination number, since each prints its own table.
 #[test]
 fn gidx() {

@@ -53,6 +53,7 @@ src/
     table.rs         Table / Row / Width: terminal tables
     csv.rs           CSV writer (stopgap: rows listed by hand)
     cshm.rs ...      one file per subcommand: its tables, CSVs, XYZ and MOL2 files
+    license.rs       license: the GPL terms and conditions, or with w only the warranty
   labels.rs          element labels: stripping atom names, grouping atoms by element
   sampling.rs        Fibonacci-hemisphere directions
   matching/
@@ -93,7 +94,7 @@ Unit tests live next to the code (`tests.rs` or `#[cfg(test)] mod tests`). There
 
 ## License
 
-**The code, binaries and sample tests are provided as is, with no warranty of any kind.** Cosmochlore is licensed under the GNU General Public Licence v3.0 (GPL-3.0); see [LICENSE.md](LICENSE.md). It is an independent implementation, not affiliated with the authors of the programs below.
+**The code, binaries and sample tests are provided as is, with no warranty of any kind.** Cosmochlore is licensed under the GNU General Public Licence v3.0 (GPL-3.0); see [LICENSE.md](LICENSE.md). `cosmochlore license` prints its terms and conditions, and `cosmochlore license w` only the warranty disclaimer. It is an independent implementation, not affiliated with the authors of the programs below.
 
 - The branch and bound, the partial assignment method and the model shapes of `cshm` are based on [`cosymlib`](https://github.com/GrupEstructuraElectronicaSimetria/cosymlib) (`shp.f90`), Copyright (c) 2021 Pere Alemany, Efrem Bernuz, Abel Carreras and Miquel Llunell, MIT Licence.
 - The Fibonacci seeding and point-group tables of `csom` are based on [`csom_main.py`](https://github.com/VRMNielsen/Continous-Symmetry-Operation-Measure-Program), Copyright (c) 2024 Villads R. M. Nielsen, Boris Le Guennic and Thomas Just Sørensen, GPL-3.0.

@@ -14,12 +14,14 @@ mod cshm;
 mod csom;
 mod csv;
 mod gidx;
+mod license;
 mod odis;
 mod table;
 
 pub use self::cshm::cshm;
 pub use self::csom::csom;
 pub use self::gidx::gidx;
+pub use self::license::license;
 pub use self::odis::odis;
 use std::fs::File;
 
