@@ -224,8 +224,9 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
 
 ### Tier 2 — moderate effort, distinctive
 - **8 ·** Bailar/Ray-Dutt twist angles — Avdeef & Fackler 1975
-- **9 ·** Zabrodsky-Avnir CSM (folding/unfolding algorithm) — JACS 1992/93
-- **10 ·** Continuous chirality measure — Zabrodsky & Avnir 1995
+- **9 ·** Zabrodsky-Avnir CSM (folding/unfolding algorithm) — JACS 1992/93. Brief: `CSM_PLAN.md`
+    (work on the `csm` branch). Its Phase 7 covers every `pgs.rs` group, T, O and I included.
+- **10 ·** Continuous chirality measure — Zabrodsky & Avnir 1995. Brief: `CSM_PLAN.md` Phase 4.
 - **11 ·** Structure-to-structure CShM (`--ref` accepts `.xyz`)
 - **12 ·** Element-weighted CShM (closes B9)
 - **19 ·** Dynamic (deformable) shape measures — Link & Niewa, *J. Appl. Cryst.* 2023, 56, 1855
@@ -411,13 +412,19 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
     - **Shared machinery**:
       - The fixed-P θ solve is the folding/unfolding projection of `CSM_PLAN.md` §2.2, so 19a is the
         averaging kernel that Phase 7 there needs for multi-generator groups.
+      - Phase 7's path B is this pipeline: an orbit composition of a point group is a linear family,
+        and the CSM is the minimum of its S over compositions. Keep the orbit builder and the fit
+        free of `dshm`-only assumptions (a parent shape, a frame from YAML).
+      - 19d's subgroup embeddings are Phase 7's subgroup tree; build them once, in shared code.
       - The orbit bases are the projectors item 13 needs.
       - Item 17's per-vertex thermal test applies to v(θ) unchanged.
     - **Not adopted from Polynator**:
       - CIF input with space-group expansion, graph tracing and Voronoi ligand selection: Timeo and
         Olex2 own the crystal side.
-      - Its model tables: the 1.7.1 source carries no licence statement, so re-derive every family
-        from `pgs.rs`, which 19d automates. Do not copy them.
+      - Its model tables as the source of the families. Lukas Link and Prof. Rainer Niewa allowed the
+        use of Polynator as a reference, with acknowledgement (README Licence section), so the
+        tables may be read and used as fixtures and for names. Still derive every family from
+        `pgs.rs`, which 19d automates.
 - **21 ·** Belt matching for large CN in `cshm` — Polynator's assignment heuristic (Link & Niewa 2023
     §2.1 steps 4–5; `ModelVertexAssigner`, `get_ordered_belts` and `find_beneficial_permutations`
     in `polynator_main.py`), made safe by a capped B&B certificate. **No Hungarian or ICP

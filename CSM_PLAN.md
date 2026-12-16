@@ -8,7 +8,8 @@ This file is the brief for AI agents implementing a new **`csm`** module in cosm
 self-contained: it specifies the measure, the algorithm, the module layout, the phases, the tests
 and the known defects of the code being reimplemented. It implements `PLAN.md` Part II items
 **9** (Zabrodsky–Avnir CSM) and **10** (continuous chirality measure). When a phase ships, update
-those two items' status in `PLAN.md` in place.
+those two items' status in `PLAN.md` in place. CSM work lives on the local `csm` branch, which
+branches from `master`.
 
 ---
 
@@ -38,7 +39,9 @@ those two items' status in `PLAN.md` in place.
 6. Licences: `symgroup` is MIT (© 2018 David Casanova & Abel Carreras), so reimplementing it is
    fine with attribution in the README Licence section. The Tuvi-Arad/Avnir `csm` program
    (`github.com/continuous-symmetry-measure/csm`) is **GPL-2.0**: read it for ideas only and
-   **do not copy code from it** (cosmochlore is GPL-3.0-only).
+   **do not copy code from it** (cosmochlore is GPL-3.0-only). Polynator (ref 12): its authors,
+   Lukas Link and Prof. Rainer Niewa, allowed its use as a reference for cosmochlore under
+   GPL-3.0, with acknowledgement (README Licence section and the docs site's license page).
 
 ---
 
@@ -240,6 +243,9 @@ src/csm/
   nearest.rs      folded/unfolded nearest structure, self-consistency check
   connectivity.rs bond graph, WL refinement, edge checks (Phase 5)
   chirality.rs    continuous chirality measure (Phase 4)
+  subgroups.rs    multiplication table, subgroups, site-symmetry types, embeddings (Phase 7)
+  homs.rs         homomorphisms G → permutation group, collapse filter (Phase 7)
+  rotation.rs     orientation search over SO(3) (Phase 7)
   tests.rs        #[cfg(test)]
 ```
 
@@ -470,35 +476,160 @@ subcommands' output.
 - `OPEN` **P6.4** (optional) `rayon` parallelism over top-level branches, seeds and groups
   (`PLAN.md` C8).
 
-### Phase 7 — Multi-generator point groups (research; design review before coding)
+### Phase 7 — Multi-generator point groups (design approved 2026-12-16)
 
 Goal: CSM for C_nv, C_nh, D_n, D_nh, D_nd, T, T_d, T_h, O, O_h, I, I_h, using the 47 tables in
-`data/pgs.rs`. Sketch only; an agent must first write a short design note in this section and get
-it approved.
+`data/pgs.rs`. The design follows an outline by Lukas Link (Polynator, ref 12): one model per
+orbit structure of the group, an assignment restricted by the bond graph, and fits handed down
+from the highest available group to its subgroups. Two numpy prototypes on the `csm` branch back
+it, and the numbers below come from them: `csm_orbit_types.py` (orbit types, compositions, orbit
+splitting) and `csm_graph_reference.py` (the graph-first CSM of §7.2).
 
-- `OPEN` **P7.1** Group machinery:
-  - Add the identity.
-  - Build the multiplication table by matching matrix products against the table (tolerance 1e-9).
-  - Find a small generating set automatically: greedily take an element of maximal order, then
-    add elements outside the generated subgroup until closure.
-- `OPEN` **P7.2** Homomorphism enumeration φ: G → S_N.
-  - Assign permutations to the generators, each satisfying P^{ord} = id plus label and centre
-    constraints.
-  - Close under products by BFS. If the same group element is reached with two different
-    permutations, reject.
-  - The general measure is
-    CSM = 100(1 − (1/(|G|·A)) max_{R,φ} Σ_{g∈G} Σ_k q_k · (R g Rᵀ) q_{φ(g)(k)}).
-- `OPEN` **P7.3** Orientation over SO(3) (no closed form):
-  - Seeds from `seed_rotation_vectors`, which already handles in-plane periods.
-  - Refine by Nelder–Mead (argmin, already a dependency) or Riemannian gradient ascent. The
-    gradient is analytic, since the objective is Σ_g tr(g Rᵀ X_g R) with
-    X_g = Σ_k q_{φ(g)(k)} q_kᵀ.
-  - For large N, alternate with Hungarian on the generators plus closure repair, as in Phase 6.
-- `OPEN` **P7.4** Tests:
-  - Every built-in shape in `data/standard_shapes.rs` scores ≈ 0 against its listed point group,
-    when that group is in `pgs.rs`.
-  - CSM(G) ≥ max over cyclic subgroups H of CSM(H).
+#### 7.1 Formulation (normative)
+
+- A candidate is a homomorphism σ: G → S_N, where g carries atom k onto atom σ(g)(k), so
+  σ(gh) = σ(g)∘σ(h). It keeps labels and pins the centre, as in §2.1. The old sketch's φ is
+  its inverse, φ(g) = σ(g)⁻¹.
+- For σ and a rotation R of the table frame, the nearest G-symmetric structure and the measure
+  are
+
+  ```math
+  \hat p_k = \frac{1}{|G|}\sum_{g\in G} (R g R^{\mathsf T})^{\mathsf T} q_{\sigma(g)(k)},\qquad
+  \mathrm{CSM}(\sigma,R) = 100\,\frac{\sum_k |q_k-\hat p_k|^2}{A}
+                         = 100\left(1-\frac{f(\sigma,R)}{|G|\,A}\right)
+  ```
+
+  with f(σ, R) = Σ_g tr(R gᵀ Rᵀ X_g) and X_g = Σ_k q_{σ(g)(k)} q_kᵀ. CSM = min over σ and R.
+  The prototype checks that the two forms agree.
+- **Orbit structure.** The orbits of σ(G) on the atoms are Polynator's model. An atom with
+  stabiliser H_k lands in Fix(R H_k Rᵀ), and its orbit has |G|/|H_k| atoms. The fold/unfold
+  average *is* the least-squares model fit, so no belt parameters are fitted. Per-orbit heights,
+  radii and azimuths are read off p̂ for the report.
+- **Site-symmetry types** (the Wyckoff positions of a point group): conjugacy classes of
+  subgroups H that are the full stabiliser of a generic point of Fix(H). They are computed from
+  `pgs.rs`. For D4h they are exactly Lukas's list:
+
+  | Orbit size | dof | Representatives |
+  |---|---|---|
+  | 16 | 3 | (x, y, z) |
+  | 8 | 2 | (x, y, 0); (x, 0, z); (x, x, z) |
+  | 4 | 1 | (x, 0, 0); (x, x, 0) |
+  | 2 | 1 | (0, 0, z) |
+  | 1 | 0 | origin |
+
+  Number of types: D4h 8, D6h 8, Td 5, Oh 7, Ih 6.
+- **Collapsing σ.** If some H_k is not a site-symmetry type, σ forces several atoms onto one
+  point: a stabiliser C2 ⊂ D4h puts an 8-atom orbit on the 2 points of the z axis. The
+  definition allows it, but it only wins when atoms nearly coincide; prune it (`DECIDE` D-H).
+- **σ need not be injective.** ker σ fixes every atom, so p̂ lies in Fix(ker σ). Benzene's
+  graph has 12 automorphisms, yet D6h (order 24) scores 0, because σh is in the kernel.
+- **Subgroups.** For H ⊂ G, σ|_H is a candidate for H. Its orbits are the G-orbits split by
+  double cosets, each with its own free coordinates, so Polynator's per-transition orbit tables
+  are never written: they are σ|_H. CSM(H) ≤ CSM(σ|_H, R) at the G optimum. Each embedding of H
+  is a separate candidate. D4h has two non-conjugate D2d subgroups:
+  - D2d mirrors on D4h's σv: the (x, 0, z) square prism splits into two 4-orbits (top pair on x
+    with bottom pair on y, and the reverse), as Lukas described.
+  - D2d mirrors on σd: the prism stays one 8-orbit with 3 dof, which allows a twist.
+
+  Conjugate embeddings count too, since the distortion picks one: Oh ⊃ D3d has 4 and
+  mmm ⊃ mm2 has 3.
+
+#### 7.2 Two search paths
+
+**Path A, graph-first**, for molecules with a chemical graph. Compute the automorphism group
+Aut(Γ) of the Phase 5 bond graph with element colours exactly (individualisation–refinement on
+top of the P5.2 WL colours), then enumerate Hom(G, Aut(Γ)).
+- The orbit structure falls out of σ: no compositions are enumerated and no model graph is built.
+- A colour class that is too coarse (Polynator's shell-id worry) only costs time, because every
+  σ is a bond-preserving permutation by construction.
+- σ and σ∘c_h (conjugation by h ∈ G) give the same value with R → R·h: keep one per class.
+
+Prototype counts, homomorphisms / classes (one number when they are equal):
+
+| Structure (\|Aut\|) | C6 | C2v | D2h | D3h, C6v, D6 | D6h | Td | Oh |
+|---|---|---|---|---|---|---|---|
+| benzene (12) | 12 | 40 | 176 | 64 / 44 | 224 / 184 | 20 / 10 | 64 / 44 |
+
+Labels alone allow 156 816 permutations for C6 on benzene (§2.4). For phenol (|Aut| = 2), Cs,
+C2 and C2v get 2–4 candidates, while C3v, C6v, D2h and D6h only collapse (CSM 41.6–58.8). That
+is Lukas's "available groups" rule, obtained without a separate test.
+
+**Path B, model-first**, for coordination polyhedra (the graph is a star) and metal clusters
+(the distance graph of a distorted cluster loses the symmetry).
+- Enumerate orbit compositions: split each label class into site-symmetry orbit sizes, using
+  the origin at most once. Counts: D4h with one class of 16, 40; classes 8/4/4, 81; Oh with 92
+  atoms, 80; Ih with 92, 4; Ih with the 55-atom Mackay icosahedron, 1.
+- Each composition is a linear family exactly as in `PLAN.md` 19a (orbit builder B, θ), so
+  CSM(G) = min over compositions of that family's S with a free centre.
+- The assignment is the measure-19 pipeline: seed, B&B (or item 21's belts at CN ≥ 12) against
+  v(θ_seed), fixed-P fit, re-assign.
+- Seeds:
+  1. `csom`'s best orientation for G and its per-operation Hungarian pairings. Take the orbits
+     as the connected components of their union, keep the components whose size is an orbit
+     size, and close them into σ.
+  2. σ|_G of a fitted supergroup (see Subgroups above).
+  3. Measure 19's anchors: built-in shapes that lie inside the family.
+- Path B results are `exact = false`.
+
+Path selection: `DECIDE` D-I.
+
+#### 7.3 Orientation
+
+There is no closed form for multi-generator groups. Seeds for each σ:
+- the exact axis of the largest cyclic subgroup C_n ⊂ G (Phase 1 solver on σ|_{C_n}), with the
+  in-plane angle scanned at `in_plane_period`;
+- `seed_rotation_vectors` and the `csom` orientation.
+
+Refine by BFGS or gradient ascent on rotation vectors (the gradient of f is analytic), with
+Nelder–Mead (`argmin`) as the fallback. There is no global certificate, so report the value as
+the best found. A branch-and-bound over rotation space for small N is research, out of scope.
+
+#### 7.4 Aristogroup and subgroup tree
+
+The aristogroup is the highest-order group (among those requested, or any with `--tree`) that
+has a non-collapsing σ (Path A) or a feasible composition (Path B). Fit it first. Then, for each
+subgroup H and each embedding, start from σ|_H and the G rotation and refine H on its own (either
+path), so CSM(H) ≤ the restricted value holds by construction. The output indents H rows under
+G, as measure 19 does, and names each embedding by its axes in the G frame (`DECIDE` D-J).
+
+#### Tasks (one PR each)
+
+- `OPEN` **P7.1** Group machinery: the identity, the multiplication table (tolerance 1e-9), a
+  greedy generating set, subgroups up to conjugacy (grow each subgroup by one element until
+  none is new: D2h, D4h and D6h need three generators, so pairs miss them), site-symmetry
+  types, and the embeddings of H in G. Tests pin the type counts and the D4h table above.
+- `OPEN` **P7.2** Homomorphism enumeration into a permutation group (Aut(Γ), or the
+  label-preserving S_N): backtracking over generator images with ord σ(s) dividing ord s, BFS
+  closure that rejects conflicts, deduplication by conjugation in G, and the collapse filter.
+  Tests: the benzene counts above, and brute force on ≤ 6 atoms.
+- `OPEN` **P7.3** Orientation solver (§7.3). Tests: the overlap form equals
+  100·Σ|q − p̂|²/A; exact structures in a random frame score 0.
+- `OPEN` **P7.4** Path A driver. Needs Phase 5 (bond graph, Aut(Γ)).
+- `OPEN` **P7.5** Path B driver. Needs `PLAN.md` 19a (orbit builder, fit) and D13; item 21 for
+  CN ≥ 12.
+- `OPEN` **P7.6** Tree, restriction and output (§7.4); `-p` accepts every `pgs.rs` group.
+- `OPEN` **P7.7** Tests:
+  - Every built-in shape in `data/standard_shapes.rs` scores ≈ 0 against its listed point
+    group, when that group is in `pgs.rs`.
+  - CSM(G) ≥ CSM(H) for every computed pair H ⊂ G, not only cyclic H.
+  - Fixtures from `csm_graph_reference.py`. Benzene with 0.05 Å Gaussian noise (best found,
+    ±1e-5): Cs 0.03545, Ci 0.12820, C2 0.05102, C2v 0.06290, C3 0.10319, C6 0.16341,
+    D2h 0.15166, D3h 0.12345, C6v 0.16341, D6 0.18032, D6h 0.18032; Td and Oh 100. Ideal
+    benzene: 0 for every subgroup of D6h. Phenol with the same noise: Cs 0.03423, C2 1.40458,
+    C2v 1.40989. Commit the noisy structures as `.xyz` files written by the script instead of
+    regenerating them in Rust.
   - The `csom` orientation may be used as a seed, but its *values* must not be compared with CSM.
+
+#### Literature check (2026-12-16)
+
+- Released CSM software covers Cs, Ci, C_n and S_n only (Tuvi-Arad's `csm`, ref 14).
+  Structure-preserving permutations (ref 9) and the approximate algorithms (ref 13) are cyclic
+  only.
+- Ref 8 (Dryzun 2014) claims a method for complex groups that starts from a cyclic subgroup. It
+  was not read (paywalled); read it before any novelty claim.
+- PGOP (ref 15) covers every finite point group, but it is a permutation-free density overlap,
+  not this CSM. Cite it and contrast it.
+- Ref 16: the Alon/Tuvi-Arad group is extending CSM to space groups.
 
 ---
 
@@ -513,6 +644,8 @@ it approved.
 - Multi: deduplicate ±v; prune against the k-th best, not the best.
 - Saturating arithmetic in candidate counting (factorials overflow u64 quickly).
 - Do not reuse csom's "deviation" vocabulary or its CSV columns for csm.
+- Phase 7 convention: g carries atom k onto σ(g)(k), and σ(gh) = σ(g)∘σ(h). Mixing it with the
+  inverse convention silently scores the wrong permutation.
 - Line numbers in this file and in `PLAN.md` drift; grep.
 
 ---
@@ -530,6 +663,9 @@ Agents: use the recommendation and flag it in the PR.
 | D-E | Exact/approx switch threshold | 10⁷ candidates, tuned from node counts |
 | D-F | Odd S_n | Full order-2n group (differs from symgroup, documented) rather than rejecting the label |
 | D-G | symgroup-compatible unconstrained enumeration | Test-only helper for parity investigations; never shipped |
+| D-H | Collapsing σ (a stabiliser that is not a site-symmetry type, Phase 7) | Prune by default; document that the definition allows them |
+| D-I | Phase 7 path selection | Path A when `--connect` is on and the generator-image search stays under 10⁶ candidates; otherwise Path B, with the graph (if any) as an extra assignment constraint |
+| D-J | Phase 7 subgroup tree output | Requested groups only by default; `--tree` adds the aristogroup and every embedding of each requested subgroup |
 
 ---
 
@@ -557,3 +693,15 @@ Agents: use the recommendation and flag it in the PR.
     4, 553–572. (Trust-region subproblem used in §2.3.)
 11. Source being reimplemented: `github.com/abelcarreras/symgroup` (MIT), commit `7c75587`;
     `symgroupy` 0.6.3 on PyPI; `cosymlib` (`GrupEstructuraElectronicaSimetria/cosymlib`, MIT).
+12. L. Link, R. Niewa, Polynator, *J. Appl. Cryst.* 2023, 56, 1855 (doi 10.1107/S1600576723008476).
+    Lukas Link outlined the orbit-model approach of Phase 7 by email (2026-12-15).
+13. G. Alon, Ben-Haim, I. Tuvi-Arad, "Continuous symmetry and chirality measures: approximate
+    algorithms for large molecular structures", *J. Cheminform.* 2023, 15, 106
+    (doi 10.1186/s13321-023-00777-x).
+14. I. Tuvi-Arad, Shalit, G. Alon, "CSM Software: Continuous Symmetry and Chirality Measures for
+    Quantitative Structural Analysis", *J. Chem. Inf. Model.* 2024, 64, 5375–5380
+    (doi 10.1021/acs.jcim.4c00609); `github.com/continuous-symmetry-measure/csm` (GPL-2.0).
+15. "Quantifying Local Point-Group-Symmetry Order in Complex Particle Systems" (PGOP, SPATULA),
+    arXiv 2509.12665, 2025.
+16. G. Alon, "Continuous symmetry measures: From point groups to space groups", *Struct. Dyn.*
+    2025, 12, A234 (ACA abstract, doi 10.1063/4.0001024).

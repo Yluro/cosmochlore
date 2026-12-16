@@ -8,7 +8,7 @@ says what the program does and where the code lives.
 - Open work is in [PLAN.md](PLAN.md). Shipped work, with the invariants and baselines it set, is in
   [SHIPPED.md](SHIPPED.md). Read the SHIPPED.md entries for any code you touch and re-run the
   measurements they cite. [CSM_PLAN.md](CSM_PLAN.md) is the self-contained brief for the planned
-  `csm` module.
+  `csm` module. That work goes on the local `csm` branch, which branches from `master`.
 - When a PLAN.md item lands, delete it from PLAN.md, add its regression notes to SHIPPED.md, and
   name its ID (`C17`, `D10`, ...) in the commit message.
 - Line references in the plan files drift. Grep before trusting one.
