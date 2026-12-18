@@ -48,8 +48,12 @@ struct SearchState {
 
 /// Recursively finds the best permutation of a given reference shape so that its points align
 /// to the problem shape. Will prune non-optimal permutations using the partial sum of the singular
-/// values.
-/// Fixes the permutation of the central atom for centered structures.
+/// values. Fixes the permutation of the central atom for centered structures.
+///
+/// Returns `(s_value, permutation, reconstructed_structure, rot_matrix)`,
+///
+/// The reconstructed structure is the reference shape rotated and scaled to fit the problem shape.
+/// The returned rotation maps the normalized problem onto the reference.
 pub(crate) fn find_best_permutation(
     reference: &mut [Vector3<f64>],
     problem: &mut [Vector3<f64>],
