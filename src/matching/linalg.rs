@@ -2,21 +2,17 @@
 use nalgebra::{Matrix3, Vector3};
 use std::f64::consts::PI;
 
-/// Calculates the correlation matrix H of two given sets of points.
-/// Returns H = Sum (P^T x Q).
-///
-/// Expects centered and normalized points.
-pub fn correlation_matrix(reference: &[Vector3<f64>], problem: &[Vector3<f64>]) -> Matrix3<f64> {
+/// Returns the correlation matrix `H = Sum(si · ti^T)` of two centred point sets paired by index.
+pub fn correlation_matrix(source: &[Vector3<f64>], target: &[Vector3<f64>]) -> Matrix3<f64> {
     let mut h = Matrix3::<f64>::zeros();
-    for (p, q) in reference.iter().zip(problem.iter()) {
-        h += p * q.transpose();
+    for (s, t) in source.iter().zip(target.iter()) {
+        h += s * t.transpose();
     }
     h
 }
 
-/// Finds the optimal rotation given a correlation matrix H using
-/// Kabsch's SVD algorithm.
-/// Returns the Orientation Matrix and a vector of eigenvalues.
+/// For a given correlation matrix `H`, returns `R = V·U^T`, which maps each `s_i` onto `t_i`, and the singular
+/// values of `H`. `R` may be improper (det = −1).
 pub fn optimal_rotation(h: Matrix3<f64>) -> (Matrix3<f64>, Vector3<f64>) {
     let svd = h.svd(true, true); // computes U and V^T
     let u = svd.u.unwrap();
