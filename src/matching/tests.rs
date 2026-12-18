@@ -1,9 +1,12 @@
 use itertools::Itertools;
 use nalgebra::{Matrix3, Vector3};
+use std::f64::consts::TAU;
 use std::time::Instant;
 
+use crate::data::standard_shapes::BUILTIN_SHAPES;
 use crate::geometry::{center_and_normalise, normalise, rotation_matrix};
-use crate::matching::{hungarian::best_permutation, automorphism::*, linalg::*, permutations::*};
+use crate::matching::belts::ReferenceBelts;
+use crate::matching::{automorphism::*, hungarian::best_permutation, linalg::*, permutations::*};
 
 /// Brute-force search all n! automorphisms of a Reference Shape. Expects centered and normalised coordinates to work.
 fn naive_find_automorphism(points: &[Vector3<f64>]) -> Vec<Vec<usize>> {
@@ -401,4 +404,89 @@ fn can_rotate_and_assign() {
     let expected_perm = vec![0, 1, 3, 4, 5, 2, 6];
 
     assert_eq!(perm, expected_perm)
+}
+
+fn builtin_vertices(symbol: &str) -> &'static [Vector3<f64>] {
+    BUILTIN_SHAPES
+        .iter()
+        .flat_map(|(_, shapes)| shapes.iter())
+        .find(|s| s.symbol == symbol)
+        .unwrap_or_else(|| panic!("no built-in shape {symbol}"))
+        .vertices
+}
+
+/// Layer sizes top down, flipped so the stack reads the same whichever way the axis points.
+fn belt_layer_sizes(vertices: &[Vector3<f64>]) -> Vec<usize> {
+    let belts = ReferenceBelts::new(vertices);
+    let sizes: Vec<usize> = belts.layers.iter().map(Vec::len).collect();
+    let reversed: Vec<usize> = sizes.iter().rev().copied().collect();
+    sizes.min(reversed)
+}
+
+#[test]
+fn reference_belts_match_ideal_layer_anchors() {
+    let anchors: [(&str, &[usize]); 9] = [
+        ("OC-6", &[3, 3]),
+        ("TPR-6", &[3, 3]),
+        ("PPR-10", &[5, 5]),
+        ("JATDI-10", &[1, 3, 3, 3]), // Distorted by ~4e-3: only found at the loose tolerance.
+        ("IC-12", &[1, 5, 5, 1]),    // C5 over C3 (3/3/3/3).
+        ("COC-12", &[4, 4, 4]),      // C4 over C3 (3/6/3).
+        ("JEPBPY-12", &[1, 5, 5, 1]),
+        ("TCOC-48", &[8, 8, 8, 8, 8, 8]),
+        ("TIC-60", &[5, 5, 10, 10, 10, 10, 5, 5]),
+    ];
+    for (symbol, expected) in anchors {
+        assert_eq!(
+            belt_layer_sizes(builtin_vertices(symbol)),
+            expected,
+            "{symbol}"
+        );
+    }
+}
+
+#[test]
+fn reference_belts_partition_every_builtin_shape_into_sorted_rings() {
+    for shape in BUILTIN_SHAPES.iter().flat_map(|(_, shapes)| shapes.iter()) {
+        let belts = ReferenceBelts::new(shape.vertices);
+        let symbol = shape.symbol;
+
+        let mut seen: Vec<usize> = belts.layers.concat();
+        seen.sort_unstable();
+        assert_eq!(
+            seen,
+            (0..shape.vertices.len()).collect::<Vec<_>>(),
+            "{symbol}"
+        );
+        assert!((belts.axis.norm() - 1.0).abs() < 1e-12, "{symbol}");
+
+        let largest = belts.layers[belts.largest].len();
+        assert!(
+            belts.layers[..belts.largest]
+                .iter()
+                .all(|l| l.len() < largest),
+            "{symbol}"
+        );
+        assert!(belts.layers.iter().all(|l| l.len() <= largest), "{symbol}");
+        assert_eq!(belts.azimuths[belts.largest][0], 0.0, "{symbol}");
+        for azimuths in &belts.azimuths {
+            assert!(azimuths.is_sorted(), "{symbol}");
+            assert!(azimuths.iter().all(|a| (0.0..TAU).contains(a)), "{symbol}");
+        }
+    }
+}
+
+#[test]
+fn reference_belts_do_not_depend_on_orientation_or_vertex_order() {
+    let rotation = rotation_matrix(Vector3::new(1.0, 2.0, 3.0), 37.0);
+    for shape in BUILTIN_SHAPES.iter().flat_map(|(_, shapes)| shapes.iter()) {
+        let moved: Vec<Vector3<f64>> = shape.vertices.iter().rev().map(|v| rotation * v).collect();
+
+        assert_eq!(
+            belt_layer_sizes(&moved),
+            belt_layer_sizes(shape.vertices),
+            "{}",
+            shape.symbol
+        );
+    }
 }

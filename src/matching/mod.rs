@@ -3,6 +3,8 @@ pub(crate) mod hungarian;
 // prunes by bounds, not by automorphisms.
 #[cfg(test)]
 pub(crate) mod automorphism;
+// Tests only until `cshm` gets `--match`.
+#[cfg(test)]
 pub(crate) mod belts;
 pub(crate) mod bounds;
 pub(crate) mod linalg;

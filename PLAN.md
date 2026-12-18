@@ -403,10 +403,17 @@ Agent briefs. Decisions marked "(decided)" are settled; don't reopen them.
       1. *Reference belts*, once per shape and cacheable. Candidate axes: vertex directions, sums
          of vertex pairs (C2 axes through edge midpoints) and normals of vertex triples (centres
          of planar rings; the C5 of PPR-10 is only found this way). Take the axis with the fewest
-         height layers (tolerance 1e-3 of the radius) whose centroids all lie on it. Sort each
-         layer by azimuth from one common zero: the first vertex of the largest layer. This gives
-         OC-6 3/3, PPR-10 5/5, IC-12 1/5/5/1, COC-12 4/4/4, TCOC-48 8×6 and TIC-60
-         5/5/10/10/10/10/5/5. The centre is not in any layer and stays pinned.
+         height layers (tolerance 1e-3 of the radius) whose centroids all lie on it. On a tie, take
+         the higher axis order, estimated as the gcd of the sizes of layers with more than one
+         vertex, so the result does not depend on orientation. If no axis passes, retry at 1e-2
+         (JATDI-10, distorted by ~4e-3, gives 1/3/3/3), then without the centroid test (JASPC-11,
+         Cs). Sort each layer by azimuth from one common zero: the first vertex of the largest
+         layer. This gives OC-6 3/3, TPR-6 3/3, PPR-10 5/5, IC-12 1/5/5/1, COC-12 4/4/4,
+         JEPBPY-12 1/5/5/1, TCOC-48 8×6 and TIC-60 5/5/10/10/10/10/5/5. The centre is not in any
+         layer and stays pinned. Step 1 expects at least two distinct vertices and does no checks.
+         `generate_belt_fixtures.py` does not centre the shape and lacks the tie-break and both
+         fallbacks yet, so the CSV `layers` differ for COC-12, TPR-6, JEPBPY-12, JATDI-10,
+         JASPC-11, JMBIC-10 and JSPC-10 until it is fixed and the CSV regenerated.
       2. *Layer assignment*: for each scan direction u (200 Fibonacci directions plus ± the three
          principal axes), sort the atoms by u·q̂ and fill the layers from the top down. Drop
          assignments already seen.

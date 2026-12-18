@@ -7,6 +7,9 @@ pub mod geometry;
 mod gidx;
 mod labels;
 mod matching;
+// Only `matching::belts` uses it, which is tests-only for now.
+#[cfg(test)]
+mod math;
 mod odis;
 mod out;
 mod sampling;

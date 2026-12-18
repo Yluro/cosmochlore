@@ -1,12 +1,17 @@
-//! Belt matching: a heuristic vertex pairing for large CN (PLAN.md measure 21, steps 1–5).
+//! Belt matching: a heuristic vertex pairing for large coordination numbers.
 
 use crate::geometry::{center_and_normalise, perpendicular_frame};
+use crate::math::gcd;
 use itertools::Itertools;
 use nalgebra::{Matrix3, Vector3};
+use std::cmp::Reverse;
 use std::f64::consts::TAU;
 
 /// Height tolerance between vertices of one layer, as a fraction of the RMS radius.
 const LAYER_TOL: f64 = 1e-3;
+
+/// Tolerance retried when no axis passes at `LAYER_TOL`, for slightly distorted shapes.
+const LOOSE_LAYER_TOL: f64 = 1e-2;
 
 /// Vector to flip candidate axes for belt separation. If vector points away from this vector,
 /// it is flipped. The number is chosen at random so no axis is perpendicular to it.
@@ -41,7 +46,8 @@ pub(crate) struct ReferenceBelts {
 }
 
 impl ReferenceBelts {
-    /// Step 1 for `vertices` (centre excluded), re-centred and normalized first.
+    /// Step 1 for `shape_vertices` (centre excluded), re-centred and normalized first.
+    /// Expects Non-degenerate input coordinates.
     pub(crate) fn new(shape_vertices: &[Vector3<f64>]) -> Self {
         let mut vertices = shape_vertices.to_vec();
         center_and_normalise(&mut vertices);
@@ -54,14 +60,17 @@ impl ReferenceBelts {
             .max_by_key(|&b| layers[b].len())
             .unwrap_or(0);
 
-
         // The first point of the largest layer is used as a reference angle.
         let reference_point = vertices[layers[largest][0]];
         let zero_angle = reference_point.dot(&y).atan2(reference_point.dot(&x));
         // For each point in the shape, calculate its angle in reference to the zero_angle
         let angles: Vec<f64> = vertices
             .iter()
-            .map(|p| (p.dot(&y).atan2(p.dot(&x)) - zero_angle).rem_euclid(TAU))
+            .map(|p| {
+                let angle = (p.dot(&y).atan2(p.dot(&x)) - zero_angle).rem_euclid(TAU);
+                // rem_euclid rounds a tiny negative angle up to TAU itself.
+                if angle < TAU { angle } else { 0.0 }
+            })
             .collect();
 
         // Sort the vertices inside each layer by angles
@@ -88,54 +97,90 @@ impl ReferenceBelts {
     }
 }
 
-/// Returns the best belt axis for a given shape and the IDs of the layers in groups.
-/// The best axis minimizes the number of layers and
-/// has the centroid of each layer in its axis.
-///
-/// If no axis that meets that criteria is found, returns `(Vector3::z(), layers)`
+/// Returns the belt axis of a shape and its layers: the fewest layers with every layer centroid
+/// on the axis, ranked by `layer_rank`. Retries at `LOOSE_LAYER_TOL`, then without centroids.
 fn belt_axis(shape: &[Vector3<f64>]) -> (Vector3<f64>, Vec<Vec<usize>>) {
-    let mut best_axis: Option<(Vector3<f64>, Vec<Vec<usize>>)> = None;
-    let mut heights: Vec<f64> = Vec::with_capacity(shape.len());
-
-    for axis in candidate_axes(shape) {
-        // Count the layers the axis will produce
-        let n = layer_count(shape, &axis, &mut heights);
-
-        // If we have already found an axis with as few or fewer layers, skip this candidate
-        if best_axis.as_ref().is_some_and(|(_, b)| n >= b.len()) {
-            continue;
-        }
-        // Build the layers of the current candidate
-        let layers = height_layers(shape, &axis);
-        // Centred is the condition that all points in a belt have the centroid along the axis.
-        let centered = layers.iter().all(|l| {
-            let sum: Vector3<f64> = l.iter().map(|&k| shape[k]).sum();
-            let tol = LAYER_TOL * l.len() as f64;
-            sum.cross(&axis).norm_squared() < tol * tol
-        });
-        if centered {
-            best_axis = Some((axis, layers));
-        }
-    }
-
-    best_axis.map_or((Vector3::z(), height_layers(shape, &Vector3::z())), |(axis, layers)| (axis, layers))
+    let candidates = candidate_axes(shape);
+    best_axis(shape, &candidates, LAYER_TOL, true)
+        .or_else(|| best_axis(shape, &candidates, LOOSE_LAYER_TOL, true))
+        .or_else(|| best_axis(shape, &candidates, LAYER_TOL, false))
+        .unwrap_or_else(|| {
+            (
+                Vector3::z(),
+                height_layers(shape, &Vector3::z(), LOOSE_LAYER_TOL),
+            )
+        })
 }
 
+/// Best ranked candidate axis at height tolerance `tol`. With `centred`, only axes that hold
+/// every layer centroid within `tol` count.
+fn best_axis(
+    shape: &[Vector3<f64>],
+    candidates: &[Vector3<f64>],
+    tol: f64,
+    centred: bool,
+) -> Option<(Vector3<f64>, Vec<Vec<usize>>)> {
+    let mut best: Option<(LayerRank, Vector3<f64>, Vec<Vec<usize>>)> = None;
+    let mut heights: Vec<f64> = Vec::with_capacity(shape.len());
 
-/// Returns the number of layers an `axis` will give on a given `shape` without building the layer indices.
-fn layer_count(shape: &[Vector3<f64>], axis: &Vector3<f64>, heights: &mut Vec<f64>) -> usize {
+    for axis in candidates {
+        // Count the layers the axis will produce
+        let n = layer_count(shape, axis, tol, &mut heights);
+        if best.as_ref().is_some_and(|(rank, _, _)| n > rank.0) {
+            continue;
+        }
+        let layers = height_layers(shape, axis, tol);
+        if centred && !centroids_on_axis(shape, &layers, axis, tol) {
+            continue;
+        }
+        let rank = layer_rank(&layers);
+        if best.as_ref().is_none_or(|(b, _, _)| rank < *b) {
+            best = Some((rank, *axis, layers));
+        }
+    }
+    best.map(|(_, axis, layers)| (axis, layers))
+}
+
+/// Layer count, then axis order, higher first (lower ranks win).
+type LayerRank = (usize, Reverse<usize>);
+
+/// Ranks layers: fewer first, then the higher axis order, estimated as the gcd of the ring sizes.
+/// IC-12 takes its C5 axis (1/5/5/1) over a C3 (3/3/3/3), COC-12 its C4 (4/4/4) over a C3 (3/6/3).
+fn layer_rank(layers: &[Vec<usize>]) -> LayerRank {
+    let order = layers.iter().map(Vec::len).filter(|&n| n > 1).fold(0, gcd);
+    (layers.len(), Reverse(order))
+}
+
+/// Whether the centroid of every layer lies within `tol` of `axis`.
+fn centroids_on_axis(
+    shape: &[Vector3<f64>],
+    layers: &[Vec<usize>],
+    axis: &Vector3<f64>,
+    tol: f64,
+) -> bool {
+    layers.iter().all(|l| {
+        let sum: Vector3<f64> = l.iter().map(|&k| shape[k]).sum();
+        let centroid_tolerance = tol * l.len() as f64;
+        sum.cross(axis).norm_squared() < centroid_tolerance * centroid_tolerance
+    })
+}
+
+/// Returns the number of layers an `axis` gives on a `shape` without building the layers.
+fn layer_count(
+    shape: &[Vector3<f64>],
+    axis: &Vector3<f64>,
+    tol: f64,
+    heights: &mut Vec<f64>,
+) -> usize {
     heights.clear();
     heights.extend(shape.iter().map(|p| p.dot(axis)));
     heights.sort_unstable_by(|a, b| b.total_cmp(a));
-    1 + heights
-        .windows(2)
-        .filter(|w| w[0] - w[1] >= LAYER_TOL)
-        .count()
+    1 + heights.windows(2).filter(|w| w[0] - w[1] >= tol).count()
 }
 
 /// Returns a collection of potential high symmetry axes for a given shape Q.
 ///
-/// Vertices are of 3 types: Vectors along 1 vertex; Vectors along the middle point of two
+/// Candidates are of 3 types: Vectors along 1 vertex; Vectors along the middle point of two
 /// vertices (edges + others); Vectors along the normal of three vertices (faces + others)
 ///
 /// Vectors are deduplicated at 1e-6 and oriented along the same direction of SIGN
@@ -166,8 +211,12 @@ fn candidate_axes(shape: &[Vector3<f64>]) -> Vec<Vector3<f64>> {
         .collect()
 }
 
-/// Indices of a shape `Q` grouped by height in layers within `LAYER_TOL` along an axis `a`.
-fn height_layers(shape: &[Vector3<f64>], candidate_axis: &Vector3<f64>) -> Vec<Vec<usize>> {
+/// Indices of a shape grouped top down into layers of heights within `tol` along an axis.
+fn height_layers(
+    shape: &[Vector3<f64>],
+    candidate_axis: &Vector3<f64>,
+    tol: f64,
+) -> Vec<Vec<usize>> {
     // (index, height) vector for each point in the shape
     let mut vertices_by_height: Vec<(usize, f64)> = shape
         .iter()
@@ -177,16 +226,15 @@ fn height_layers(shape: &[Vector3<f64>], candidate_axis: &Vector3<f64>) -> Vec<V
     // Sort by descending order
     vertices_by_height.sort_by(|(_, hi), (_, hj)| hj.total_cmp(hi));
 
-    //
     let mut layers: Vec<Vec<usize>> = Vec::new();
     let mut previous_height = f64::INFINITY;
 
     for (index, height) in vertices_by_height {
         // If the layers are not too close in height then create a new layer
-        if previous_height - height >= LAYER_TOL {
+        if previous_height - height >= tol {
             layers.push(Vec::new())
         }
-        layers.last_mut().unwrap().push(index);
+        layers.last_mut().unwrap().push(index); // Push the vertex to the last layer
         previous_height = height
     }
     layers
