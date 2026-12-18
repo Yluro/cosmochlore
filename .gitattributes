@@ -2,6 +2,7 @@ generate_builtin_shapes_rs.py export-ignore
 check_pointgroup_tables.py export-ignore
 visualize_csom_seeds.py export-ignore
 visualize_csom_landscape.py export-ignore
+visualize_csom_nelder_mead.py export-ignore
 visualize_fibonacci_seeds.py export-ignore
 generate_dshm_fixtures.py export-ignore
 generate_polynator_fixtures.py export-ignore
