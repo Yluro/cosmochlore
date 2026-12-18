@@ -200,6 +200,26 @@ pub fn tetrahedron_volume_x6(
     (a - d).dot(&(b - d).cross(&(c - d)))
 }
 
+/// Returns two vectors `x`, `y` such that (`x`, `y`, `a`) is a right-handed, orthonormal basis.
+/// Assumes `a` is a unit vector.
+///
+/// ```
+/// use cosmochlore::geometry::perpendicular_frame;
+/// use nalgebra::Vector3;
+///
+/// let a = Vector3::new(1.0, 1.0, 1.0).normalize();
+/// let (x, y) = perpendicular_frame(&a);
+///
+/// assert!(x.dot(&a).abs() < 1e-12 && y.dot(&a).abs() < 1e-12); // The vectors are perpendicular to `a`
+/// assert!((x.norm() - 1.0).abs() < 1e-12 && (y.norm() - 1.0).abs() < 1e-12); // The norms are 1.0
+/// assert!((x.cross(&y) - a).norm() < 1e-12); // Their cross product is equial to `a`
+/// ```
+pub fn perpendicular_frame(a: &Vector3<f64>) -> (Vector3<f64>, Vector3<f64>) {
+    let t = Matrix3::<f64>::identity().column(a.iamin()).into_owned();
+    let x = a.cross(&t).normalize();
+    (x, a.cross(&x))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
