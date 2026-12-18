@@ -1,4 +1,4 @@
-use crate::matching::assignment::best_permutation;
+use crate::matching::hungarian::best_permutation;
 use nalgebra::Vector3;
 
 /// Hungarian matching of the atoms in `indices`, written into `pairing`.

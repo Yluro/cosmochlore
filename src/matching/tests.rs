@@ -3,7 +3,7 @@ use nalgebra::{Matrix3, Vector3};
 use std::time::Instant;
 
 use crate::geometry::{center_and_normalise, normalise, rotation_matrix};
-use crate::matching::{assignment::best_permutation, automorphism::*, linalg::*, permutations::*};
+use crate::matching::{hungarian::best_permutation, automorphism::*, linalg::*, permutations::*};
 
 /// Brute-force search all n! automorphisms of a Reference Shape. Expects centered and normalised coordinates to work.
 fn naive_find_automorphism(points: &[Vector3<f64>]) -> Vec<Vec<usize>> {

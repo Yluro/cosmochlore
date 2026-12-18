@@ -113,7 +113,7 @@ moved them, so grep before trusting one.
   `find_automorphisms` reuses `SearchTables::new(reference, reference)`;
   `symops::get_operation` returns `Option<&[SymmetryOperation]>`. cshm output byte-identical on
   FeHS and La03.
-- **D8** — `csom` module split: `types.rs`, `prepare.rs` (was `io.rs`), `assignment.rs`
+- **D8** — `csom` module split: `types.rs`, `prepare.rs` (was `io.rs`), `hungarian`
   (Hungarian + label grouping), `deviation.rs` (was `dev.rs`), `optimize.rs`, `mod.rs` with
   `csom_main` + `calc_csom`. Pure rename.
 - **D9** — `shapes.rs` → `cshm/shape_lookup.rs` (lookup by vertex count/index,
@@ -181,7 +181,7 @@ moved them, so grep before trusting one.
     cases out (La03 `-n` alone took minutes).
 - **D13** — shape matching moved out of `cshm` and `csom` so `dshm` and `csm` can share it.
   `src/matching/`: `permutations.rs`, `bounds.rs`, `linalg.rs`, `automorphism.rs` (still
-  `#[cfg(test)]`) from `cshm`, and `assignment.rs` (`hungarian`, `best_permutation`) from `csom`;
+  `#[cfg(test)]`) from `cshm`, and `hungarian` (`hungarian`, `best_permutation`) from `csom`;
   the tests of those functions, with the brute-force helpers, are in `src/matching/tests.rs`.
   `src/labels.rs`: `strip_label`, `strip_all_labels`, `group_by_label` (with `split_by_atoms`,
   which it needs). `src/sampling.rs`: `fibonacci_hemisphere`. `cshm` keeps `run`, `calc_cshm`,
