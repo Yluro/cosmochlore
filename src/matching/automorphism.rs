@@ -83,7 +83,7 @@ fn automorphism_branch(
         let remaining_bound =
             max_unassigned_norm(&tables.ref_norms, assigned) * tables.prob_suffix[pos + 1];
         let a_bound = a_partial + remaining_bound;
-        let s_bound = (1.0 - a_bound.powi(2) / (n as f64).powi(2)) * 100.0;
+        let s_bound = shape_measure_from_sum(a_bound, n);
 
         if s_bound < epsilon {
             current_perm.push(ref_idx);
