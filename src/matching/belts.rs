@@ -55,7 +55,7 @@ impl ReferenceBelts {
             .unwrap_or(0);
 
 
-        // The first point of the largest layer ge
+        // The first point of the largest layer is used as a reference angle.
         let reference_point = vertices[layers[largest][0]];
         let zero_angle = reference_point.dot(&y).atan2(reference_point.dot(&x));
         // For each point in the shape, calculate its angle in reference to the zero_angle
@@ -89,8 +89,8 @@ impl ReferenceBelts {
 }
 
 /// Returns the best belt axis for a given shape and the IDs of the layers in groups.
-/// The best axis minimizes centre the number of layers and
-/// centres the centroid of each layer in its axis.
+/// The best axis minimizes the number of layers and
+/// has the centroid of each layer in its axis.
 ///
 /// If no axis that meets that criteria is found, returns `(Vector3::z(), layers)`
 fn belt_axis(shape: &[Vector3<f64>]) -> (Vector3<f64>, Vec<Vec<usize>>) {
@@ -133,12 +133,10 @@ fn layer_count(shape: &[Vector3<f64>], axis: &Vector3<f64>, heights: &mut Vec<f6
         .count()
 }
 
-/// Returns a collection of candidate high symmetry axes for a given shape Q.
+/// Returns a collection of potential high symmetry axes for a given shape Q.
 ///
-/// Vertices are of 3 families:
-/// Vectors along 1 vertex
-/// Vectors along the middle point of two vertices (edges + others)
-/// Vectors along the normal of three vertices (faces + others)
+/// Vertices are of 3 types: Vectors along 1 vertex; Vectors along the middle point of two
+/// vertices (edges + others); Vectors along the normal of three vertices (faces + others)
 ///
 /// Vectors are deduplicated at 1e-6 and oriented along the same direction of SIGN
 fn candidate_axes(shape: &[Vector3<f64>]) -> Vec<Vector3<f64>> {
