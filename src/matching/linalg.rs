@@ -28,6 +28,13 @@ pub fn shape_measure(singular_values: &Vector3<f64>, n: usize) -> f64 {
     (1.0 - a * a / (n as f64 * n as f64)) * 100.0
 }
 
+/// Computes the shape measure given the sum of eigenvalues from the SVD.
+pub fn shape_measure_from_sum(a: f64, n: usize) -> f64 {
+    (1.0 - a * a / (n as f64 * n as f64)) * 100.0
+}
+
+
+
 /// Eigenvalues of M = H^T*H of a symmetric 3x3 matrix via the trigonometric solution
 /// of its characteristic cubic (Smith, 1961).
 #[inline]
